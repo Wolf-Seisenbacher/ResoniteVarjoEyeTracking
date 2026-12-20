@@ -587,7 +587,9 @@ public class VarjoEyeIntegration : ResoniteMod
 					float3 combinedBlended = _combinedDir + (combinedRawNormalized - _combinedDir) * SmoothFactor(smoothRate, deltaTime);
 					_combinedDir = NormalizeSafe(combinedBlended, _combinedDir);
 				}
-				_combinedOrigin = ToFloat3(gazeData.gaze.origin);
+				float3 combinedRawOrigin = ToFloat3(gazeData.gaze.origin);
+				if (IsFinite(combinedRawOrigin))
+					_combinedOrigin = combinedRawOrigin;
 			}
 
 			_outCombinedDir = _combinedDir;
