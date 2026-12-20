@@ -94,6 +94,10 @@ public class VarjoNativeInterface : VarjoInterface
         }
         FreeLibraryHandle();
         HasFreshData = false;
+        // Without this, a re-initialized session could compare fresh frames
+        // against stale counters and never count them as fresh.
+        _lastGazeFrameNumber = -1;
+        _lastEyeFrameNumber = -1;
     }
 
     public override string GetName() => "Varjo Native Interface";
