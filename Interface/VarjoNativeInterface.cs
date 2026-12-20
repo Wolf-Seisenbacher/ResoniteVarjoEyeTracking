@@ -46,7 +46,12 @@ public class VarjoNativeInterface : VarjoInterface
     public override void Update()
     {
         if (_session == IntPtr.Zero)
+        {
+            // No session means no frames; consumers must not treat stale
+            // data from a previous run as fresh.
+            HasFreshData = false;
             return;
+        }
 
         // Get's GazeData and EyeMeasurements from the Varjo SDK
         // Return value states whether or not the request was successful (true = has Data; false = Error occured)
@@ -88,6 +93,7 @@ public class VarjoNativeInterface : VarjoInterface
             _session = IntPtr.Zero;
         }
         FreeLibraryHandle();
+        HasFreshData = false;
     }
 
     public override string GetName() => "Varjo Native Interface";
