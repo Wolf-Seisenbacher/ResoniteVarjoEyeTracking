@@ -489,18 +489,39 @@ public class VarjoEyeIntegration : ResoniteMod
 					leftOutDir = _rightDir;
 					leftOutOrigin = _rightOrigin;
 					leftOutPupil = rightPupil;
-					leftOutOpen = _rightOpen;
-					leftWiden = rightWiden;
-					leftSqueeze = rightSqueeze;
+					// A physically closed left eye keeps its own closure and
+					// zero shapes instead of inheriting the open partner's lid
+					// state through the mirror.
+					if (!_leftClosed)
+					{
+						leftOutOpen = _rightOpen;
+						leftWiden = rightWiden;
+						leftSqueeze = rightSqueeze;
+					}
+					else
+					{
+						leftOutOpen = _leftOpen;
+						leftWiden = 0f;
+						leftSqueeze = 0f;
+					}
 				}
 				else
 				{
 					rightOutDir = _leftDir;
 					rightOutOrigin = _leftOrigin;
 					rightOutPupil = leftPupil;
-					rightOutOpen = _leftOpen;
-					rightWiden = leftWiden;
-					rightSqueeze = leftSqueeze;
+					if (!_rightClosed)
+					{
+						rightOutOpen = _leftOpen;
+						rightWiden = leftWiden;
+						rightSqueeze = leftSqueeze;
+					}
+					else
+					{
+						rightOutOpen = _rightOpen;
+						rightWiden = 0f;
+						rightSqueeze = 0f;
+					}
 				}
 			}
 
