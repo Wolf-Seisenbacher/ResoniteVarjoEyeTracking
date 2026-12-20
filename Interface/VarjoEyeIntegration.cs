@@ -462,6 +462,20 @@ public class VarjoEyeIntegration : ResoniteMod
 			ComputeShapes(leftOpenness, ref _leftShapeBaseline, deltaTime, leftEyeOpen, closedThreshold, out float leftWiden, out float leftSqueeze);
 			ComputeShapes(rightOpenness, ref _rightShapeBaseline, deltaTime, rightEyeOpen, closedThreshold, out float rightWiden, out float rightSqueeze);
 
+			// A mirrored untracked eye has no usable baseline of its own, so it
+			// takes the good eye's shapes instead of computing its own against a
+			// frozen divergent baseline.
+			if (leftMirror)
+			{
+				leftWiden = rightWiden;
+				leftSqueeze = rightSqueeze;
+			}
+			if (rightMirror)
+			{
+				rightWiden = leftWiden;
+				rightSqueeze = leftSqueeze;
+			}
+
 			if (_divergentFrames >= MathX.Max(1, config.GetValue(divergenceFrames)))
 			{
 				// Mirror whichever eye sits further from the SDK's combined
