@@ -226,15 +226,24 @@ public class VarjoEyeIntegration : ResoniteMod
 				(float)(gazeData.rightPupilSize * config.GetValue(userPupilScale) * 1000f) :
 				eyeData.rightPupilDiameterInMM;
 
+			// A NaN pupil holds the previous valid reading; the guard stays
+			// armed so the next good frame compares against a real baseline.
+			if (float.IsNaN(leftPupilMm) && _lastLeftPupilMm >= 0f)
+				leftPupilMm = _lastLeftPupilMm;
+			if (float.IsNaN(rightPupilMm) && _lastRightPupilMm >= 0f)
+				rightPupilMm = _lastRightPupilMm;
+
 			// A pupil can't physically change by more than a fraction of a mm in
 			// one frame; anything larger is a misread and gets rejected.
-			float pupilJitter = config.GetValue(pupilJitterThreshold);
+			float pupilJitter = MathX.Max(0f, config.GetValue(pupilJitterThreshold));
 			if (_lastLeftPupilMm >= 0f && MathF.Abs(leftPupilMm - _lastLeftPupilMm) > pupilJitter)
 				leftPupilMm = _lastLeftPupilMm;
 			if (_lastRightPupilMm >= 0f && MathF.Abs(rightPupilMm - _lastRightPupilMm) > pupilJitter)
 				rightPupilMm = _lastRightPupilMm;
-			_lastLeftPupilMm = leftPupilMm;
-			_lastRightPupilMm = rightPupilMm;
+			if (!float.IsNaN(leftPupilMm))
+				_lastLeftPupilMm = leftPupilMm;
+			if (!float.IsNaN(rightPupilMm))
+				_lastRightPupilMm = rightPupilMm;
 
 			float leftPupil = leftPupilMm * 0.001f;
 			float rightPupil = rightPupilMm * 0.001f;
