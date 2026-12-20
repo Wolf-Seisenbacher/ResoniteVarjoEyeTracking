@@ -247,15 +247,23 @@ public class VarjoEyeIntegration : ResoniteMod
 			bool rightTracked = !calibrating &&
 				(gazeData.rightStatus == GazeEyeStatus.Tracked || gazeData.rightStatus == GazeEyeStatus.Compensated);
 
-			// An eye counts as closed when the SDK reports it untracked or its
-			// openness drops below the threshold. The openness check catches
-			// frames where the eye is physically shut but the status still
-			// claims it is tracked.
 			float closedThreshold = MathX.Max(0f, config.GetValue(closedOpennessThreshold));
 			float winkMargin = MathX.Max(0f, config.GetValue(winkOpennessMargin));
 			float winkThreshold = closedThreshold + winkMargin;
 			int closeFrameCount = MathX.Max(1, config.GetValue(closeFrames));
 			int reopenFrameCount = MathX.Max(1, config.GetValue(reopenFrames));
+
+			// Closure is driven by physical lid openness, not tracking status.
+			// When one eye loses tracking at an extreme angle, its openness
+			// reading is unreliable; it copies the good partner eye's openness
+			// so tracking loss cannot close or mis-close it. Compensated eyes
+			// stay compromised but tracked and use their own reading.
+			float leftOpenness = MathX.Clamp01(eyeData.leftEyeOpenness);
+			float rightOpenness = MathX.Clamp01(eyeData.rightEyeOpenness);
+			if (!leftTracked && rightTracked)
+				leftOpenness = rightOpenness;
+			if (!rightTracked && leftTracked)
+				rightOpenness = leftOpenness;
 
 			// A wink closes one eye while the other stays open, and a real wink
 			// keeps the open eye well above the wink threshold, so the two
@@ -265,11 +273,11 @@ public class VarjoEyeIntegration : ResoniteMod
 			// to closed, though an eye already closed stays closed. A real blink
 			// drops both eyes below the closed threshold, which is outside the
 			// band, so it closes.
-			bool leftGood = leftTracked && eyeData.leftEyeOpenness >= winkThreshold;
-			bool rightGood = rightTracked && eyeData.rightEyeOpenness >= winkThreshold;
+			bool leftGood = leftOpenness >= winkThreshold;
+			bool rightGood = rightOpenness >= winkThreshold;
 
-			bool leftBorderline = leftTracked && eyeData.leftEyeOpenness >= closedThreshold && eyeData.leftEyeOpenness < winkThreshold;
-			bool rightBorderline = rightTracked && eyeData.rightEyeOpenness >= closedThreshold && eyeData.rightEyeOpenness < winkThreshold;
+			bool leftBorderline = leftOpenness >= closedThreshold && leftOpenness < winkThreshold;
+			bool rightBorderline = rightOpenness >= closedThreshold && rightOpenness < winkThreshold;
 
 			if (leftBorderline && rightBorderline)
 			{
@@ -383,9 +391,6 @@ public class VarjoEyeIntegration : ResoniteMod
 			}
 			else
 			{
-				float leftOpenness = MathX.Clamp01(eyeData.leftEyeOpenness);
-				float rightOpenness = MathX.Clamp01(eyeData.rightEyeOpenness);
-
 				if (_leftClosed)
 					_leftOpen = Smooth(_leftOpen, 0f, config.GetValue(closeRate), deltaTime);
 				else
