@@ -88,10 +88,16 @@ public class VarjoEyeIntegration : ResoniteMod
 	public readonly static ModConfigurationKey<float> focusJitterThreshold = new ModConfigurationKey<float>("focus_Jitter_Threshold", "Focus distance jumps larger than this (meters) in one frame are rejected; focus distance changes gradually in real life.", () => 0.5f);
 
 	[AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<bool> widenFromOpenness = new ModConfigurationKey<bool>("widen_From_Openness", "Drive the avatar Widen shape from openness deviations above a resting baseline. Off by default: the SDK openness values are experimental.", () => false);
+	public readonly static ModConfigurationKey<bool> widenFromOpenness = new ModConfigurationKey<bool>("widen_From_Openness", "Drive the avatar Widen shape from openness deviations above a resting baseline.", () => true);
 
 	[AutoRegisterConfigKey]
 	public readonly static ModConfigurationKey<float> widenRange = new ModConfigurationKey<float>("widen_Range", "Openness deviation above the resting baseline that maps to full Widen.", () => 0.35f);
+
+	[AutoRegisterConfigKey]
+	public readonly static ModConfigurationKey<bool> squeezeFromOpenness = new ModConfigurationKey<bool>("squeeze_From_Openness", "Drive the avatar Squeeze shape from openness deviations below a resting baseline (squinting).", () => true);
+
+	[AutoRegisterConfigKey]
+	public readonly static ModConfigurationKey<float> squeezeRange = new ModConfigurationKey<float>("squeeze_Range", "Openness deviation below the resting baseline that maps to full Squeeze.", () => 0.35f);
 
 	public static ModConfiguration config;
 	private static VarjoNativeInterface tracker;
@@ -173,15 +179,17 @@ public class VarjoEyeIntegration : ResoniteMod
 		// Consecutive frames where both eyes track but disagree beyond the threshold
 		private int _divergentFrames;
 
-		// Resting-openness baselines for the optional Widen mapping
-		private float _leftWidenBaseline = -1f;
-		private float _rightWidenBaseline = -1f;
+		// Resting-openness baselines for the Widen/Squeeze shape mapping
+		private float _leftShapeBaseline = -1f;
+		private float _rightShapeBaseline = -1f;
 
 		// Last good values, re-applied when the SDK stops delivering fresh frames
 		private float _lastLeftPupil;
 		private float _lastRightPupil;
 		private float _lastLeftWiden;
 		private float _lastRightWiden;
+		private float _lastLeftSqueeze;
+		private float _lastRightSqueeze;
 
 		public void CollectDeviceInfos(DataTreeList list)
 		{
@@ -543,8 +551,8 @@ public class VarjoEyeIntegration : ResoniteMod
 			bool leftEffective = (leftStatus || leftMirror) && !calibrating;
 			bool rightEffective = (rightStatus || rightMirror) && !calibrating;
 
-			float leftWiden = ComputeWiden(eyeData.leftEyeOpenness, ref _leftWidenBaseline, deltaTime, leftEyeOpen, closedThreshold);
-			float rightWiden = ComputeWiden(eyeData.rightEyeOpenness, ref _rightWidenBaseline, deltaTime, rightEyeOpen, closedThreshold);
+			ComputeShapes(leftOpenness, ref _leftShapeBaseline, leftEyeOpen, closedThreshold, out float leftWiden, out float leftSqueeze);
+			ComputeShapes(rightOpenness, ref _rightShapeBaseline, rightEyeOpen, closedThreshold, out float rightWiden, out float rightSqueeze);
 
 			if (_divergentFrames >= MathX.Max(1, config.GetValue(divergenceFrames)))
 			{
@@ -561,6 +569,7 @@ public class VarjoEyeIntegration : ResoniteMod
 					leftOutPupil = rightPupil;
 					leftOutOpen = _rightOpen;
 					leftWiden = rightWiden;
+					leftSqueeze = rightSqueeze;
 				}
 				else
 				{
@@ -569,6 +578,7 @@ public class VarjoEyeIntegration : ResoniteMod
 					rightOutPupil = leftPupil;
 					rightOutOpen = _leftOpen;
 					rightWiden = leftWiden;
+					rightSqueeze = leftSqueeze;
 				}
 			}
 
@@ -576,17 +586,21 @@ public class VarjoEyeIntegration : ResoniteMod
 			_lastRightPupil = rightOutPupil;
 			_lastLeftWiden = leftWiden;
 			_lastRightWiden = rightWiden;
+			_lastLeftSqueeze = leftSqueeze;
+			_lastRightSqueeze = rightSqueeze;
 
 			_outLeftDir = leftOutDir;
 			_outRightDir = rightOutDir;
 			_outLeftOrigin = leftOutOrigin;
 			_outRightOrigin = rightOutOrigin;
 
-			UpdateEye(leftOutDir, leftOutOrigin, leftEffective, leftOutPupil, leftOutOpen, leftWiden, eyes.LeftEye);
-			UpdateEye(rightOutDir, rightOutOrigin, rightEffective, rightOutPupil, rightOutOpen, rightWiden, eyes.RightEye);
+			UpdateEye(leftOutDir, leftOutOrigin, leftEffective, leftOutPupil, leftOutOpen, leftWiden, leftSqueeze, eyes.LeftEye);
+			UpdateEye(rightOutDir, rightOutOrigin, rightEffective, rightOutPupil, rightOutOpen, rightWiden, rightSqueeze, eyes.RightEye);
 
 			bool combinedStatus = gazeData.status == GazeStatus.Valid && !calibrating;
-			float combinedPupil = MathX.Average(leftPupil, rightPupil);
+			float combinedPupil = MathX.Average(leftOutPupil, rightOutPupil);
+			float combinedWiden = MathX.Average(leftWiden, rightWiden);
+			float combinedSqueeze = MathX.Average(leftSqueeze, rightSqueeze);
 			float combinedOpen = MathX.Average(eyes.LeftEye.Openness, eyes.RightEye.Openness);
 
 			if (combinedStatus)
@@ -598,7 +612,7 @@ public class VarjoEyeIntegration : ResoniteMod
 			_outCombinedDir = _combinedDir;
 			_outCombinedOrigin = _combinedOrigin;
 
-			UpdateEye(_combinedDir, _combinedOrigin, combinedStatus, combinedPupil, combinedOpen, 0f, eyes.CombinedEye);
+			UpdateEye(_combinedDir, _combinedOrigin, combinedStatus, combinedPupil, combinedOpen, combinedWiden, combinedSqueeze, eyes.CombinedEye);
 
 			// Yes, I am aware convergence distance and focus distance are NOT the same thing.
 			if (combinedStatus && gazeData.stability >= stabilityThreshold && gazeData.focusDistance > 0.0)
@@ -620,9 +634,9 @@ public class VarjoEyeIntegration : ResoniteMod
 			// Freeze openness, direction and pupil at their last emitted values
 			// so the avatar holds its pose instead of snapping to garbage or
 			// closing. Mirrored output is held too, not the raw per-eye values.
-			UpdateEye(_outLeftDir, _outLeftOrigin, eyes.LeftEye.IsTracking, _lastLeftPupil, _leftOpen, _lastLeftWiden, eyes.LeftEye);
-			UpdateEye(_outRightDir, _outRightOrigin, eyes.RightEye.IsTracking, _lastRightPupil, _rightOpen, _lastRightWiden, eyes.RightEye);
-			UpdateEye(_outCombinedDir, _outCombinedOrigin, eyes.CombinedEye.IsTracking, MathX.Average(_lastLeftPupil, _lastRightPupil), MathX.Average(_leftOpen, _rightOpen), 0f, eyes.CombinedEye);
+			UpdateEye(_outLeftDir, _outLeftOrigin, eyes.LeftEye.IsTracking, _lastLeftPupil, _leftOpen, _lastLeftWiden, _lastLeftSqueeze, eyes.LeftEye);
+			UpdateEye(_outRightDir, _outRightOrigin, eyes.RightEye.IsTracking, _lastRightPupil, _rightOpen, _lastRightWiden, _lastRightSqueeze, eyes.RightEye);
+			UpdateEye(_outCombinedDir, _outCombinedOrigin, eyes.CombinedEye.IsTracking, MathX.Average(_lastLeftPupil, _lastRightPupil), MathX.Average(_leftOpen, _rightOpen), MathX.Average(_lastLeftWiden, _lastRightWiden), MathX.Average(_lastLeftSqueeze, _lastRightSqueeze), eyes.CombinedEye);
 			eyes.FinishUpdate();
 		}
 
@@ -661,33 +675,37 @@ public class VarjoEyeIntegration : ResoniteMod
 			return MathX.Acos(MathX.Clamp(dot, -1f, 1f));
 		}
 
-		// Widen is how far openness sits above the resting baseline. The baseline
-		// adapts over seconds so sustained wide eyes still register while momentary
-		// spikes read as widened. It only initializes from an open-eye reading,
-		// so a closed first frame can't seed it at zero.
-		private float ComputeWiden(float openness, ref float baseline, float deltaTime, bool trackBaseline, float closedThreshold)
+		// Shapes are signed deviations from a resting-openness baseline: Widen
+		// for openness above it, Squeeze for openness below it. The baseline
+		// only initializes from an open-eye reading, so a closed first frame
+		// can't seed it at zero.
+		private void ComputeShapes(float openness, ref float baseline, bool trackBaseline, float closedThreshold, out float widen, out float squeeze)
 		{
-			if (!config.GetValue(widenFromOpenness))
-				return 0f;
-
-			openness = MathX.Clamp01(openness);
+			widen = 0f;
+			squeeze = 0f;
+			openness = float.IsNaN(openness) ? 0f : MathX.Clamp01(openness);
 
 			if (baseline < 0f)
 			{
 				// Defer until the eye is genuinely open.
 				if (!trackBaseline || openness < closedThreshold)
-					return 0f;
+					return;
 				baseline = openness;
 			}
-			else if (trackBaseline)
-			{
-				baseline += (openness - baseline) * Math.Min(1f, deltaTime * 0.5f);
-			}
 
-			return MathX.Clamp01((openness - baseline) / Math.Max(0.01f, config.GetValue(widenRange)));
+			if (!config.GetValue(widenFromOpenness) && !config.GetValue(squeezeFromOpenness))
+				return;
+
+			if (openness < closedThreshold)
+				return;
+
+			if (config.GetValue(widenFromOpenness))
+				widen = MathX.Clamp01((openness - baseline) / Math.Max(0.01f, config.GetValue(widenRange)));
+			if (config.GetValue(squeezeFromOpenness))
+				squeeze = MathX.Clamp01((baseline - openness) / Math.Max(0.01f, config.GetValue(squeezeRange)));
 		}
 
-		private void UpdateEye(float3 direction, float3 origin, bool status, float pupilSize, float openness, float widen, Eye eye)
+		private void UpdateEye(float3 direction, float3 origin, bool status, float pupilSize, float openness, float widen, float squeeze, Eye eye)
 		{
 			eye.IsDeviceActive = Engine.Current.InputInterface.VR_Active;
 			eye.IsTracking = status;
@@ -702,7 +720,7 @@ public class VarjoEyeIntegration : ResoniteMod
 
 			eye.Openness = openness;
 			eye.Widen = widen;
-			eye.Squeeze = 0f;
+			eye.Squeeze = squeeze;
 			eye.Frown = 0f;
 		}
 	}
