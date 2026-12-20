@@ -263,12 +263,12 @@ public class VarjoEyeIntegration : ResoniteMod
 			// degrades both eyes into the same borderline band; there the closed
 			// reading is an artifact: the counters reset and the eyes stay open
 			// instead of flickering shut. A real blink drops both eyes below the
-			// closed threshold, which is not the borderline band, so it closes.
+			// closed threshold, which is outside the band, so it closes.
 			bool leftGood = leftTracked && eyeData.leftEyeOpenness >= closedThreshold;
 			bool rightGood = rightTracked && eyeData.rightEyeOpenness >= closedThreshold;
 
-			bool leftBorderline = leftTracked && eyeData.leftEyeOpenness < winkThreshold;
-			bool rightBorderline = rightTracked && eyeData.rightEyeOpenness < winkThreshold;
+			bool leftBorderline = leftTracked && eyeData.leftEyeOpenness >= closedThreshold && eyeData.leftEyeOpenness < winkThreshold;
+			bool rightBorderline = rightTracked && eyeData.rightEyeOpenness >= closedThreshold && eyeData.rightEyeOpenness < winkThreshold;
 
 			if (leftBorderline && rightBorderline)
 			{
