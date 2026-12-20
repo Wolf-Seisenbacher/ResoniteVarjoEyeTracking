@@ -1,4 +1,3 @@
-using System.IO;
 using System.Runtime.InteropServices;
 
 namespace ResoniteVarjoEye;
@@ -70,48 +69,6 @@ public struct EyeMeasurements
 }
 
 
-[StructLayout(LayoutKind.Sequential)]
-public struct GazeCalibrationParameter
-{
-    [MarshalAs(UnmanagedType.LPStr)] public string key;
-    [MarshalAs(UnmanagedType.LPStr)] public string value;
-}
-
-public enum GazeCalibrationMode
-{
-    Legacy,
-    Fast
-};
-
-public enum GazeOutputFilterType
-{
-    None,
-    Standard
-}
-
-public enum GazeOutputFrequency
-{
-    MaximumSupported,
-    Frequency100Hz,
-    Frequency200Hz
-}
-
-public enum GazeEyeCalibrationQuality
-{
-    Invalid = 0,
-    Low = 1,
-    Medium = 2,
-    High = 3
-}
-
-[StructLayout(LayoutKind.Sequential)]
-public struct GazeCalibrationQuality
-{
-    public GazeEyeCalibrationQuality left;
-    public GazeEyeCalibrationQuality right;
-}
-
-
 public abstract class VarjoInterface
 {
     protected GazeData gazeData;
@@ -136,10 +93,4 @@ public abstract class VarjoInterface
     public abstract bool Initialize();
     public abstract void Update();
     public abstract string GetName();
-
-    protected bool VarjoAvailable()
-    {
-        // totally not how the official Varjo library works under the hood
-        return File.Exists("\\\\.\\pipe\\Varjo\\InfoService");
-    }
 }

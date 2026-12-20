@@ -2,19 +2,12 @@ using System;
 using System.Diagnostics;
 using Elements.Core;
 using FrooxEngine;
-using HarmonyLib;
 using ResoniteModLoader;
 
 namespace ResoniteVarjoEye;
 
 public class VarjoEyeIntegration : ResoniteMod
 {
-    [AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<bool> useLegacyPupilDilation = new ModConfigurationKey<bool>("use_Legacy_Pupil_Dilation", "Use Legacy Pupil Dilation", () => false);
-
-    [AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<float> userPupilScale = new ModConfigurationKey<float>("pupil_Dilaiton_Scale", "Pupil Dilation Scale. Used to correct legacy Varjo Companion readings", () => 0.008f);
-
     [AutoRegisterConfigKey]
     [AutoRegisterConfigKey]
     [AutoRegisterConfigKey]
@@ -213,12 +206,8 @@ public class VarjoEyeIntegration : ResoniteMod
 
 			// Pupil diameter is handled in millimeters and converted to meters at
 			// the end, so the jitter check compares like with like.
-			float leftPupilMm = config.GetValue(useLegacyPupilDilation) ?
-				(float)(gazeData.leftPupilSize * config.GetValue(userPupilScale) * 1000f) :
-				eyeData.leftPupilDiameterInMM;
-			float rightPupilMm = config.GetValue(useLegacyPupilDilation) ?
-				(float)(gazeData.rightPupilSize * config.GetValue(userPupilScale) * 1000f) :
-				eyeData.rightPupilDiameterInMM;
+			float leftPupilMm = eyeData.leftPupilDiameterInMM;
+			float rightPupilMm = eyeData.rightPupilDiameterInMM;
 
 			// A NaN pupil holds the previous valid reading; the guard stays
 			// armed so the next good frame compares against a real baseline.
