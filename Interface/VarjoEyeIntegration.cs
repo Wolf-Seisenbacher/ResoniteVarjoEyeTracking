@@ -379,9 +379,15 @@ public class VarjoEyeIntegration : ResoniteMod
 			if (leftTracked)
 			{
 				float3 leftOrigin = ToFloat3(gazeData.leftEye.origin);
+				// Only a finite origin may seed the jitter baseline; a bad
+				// frame before any baseline exists is skipped entirely.
 				if (!IsFinite(leftOrigin))
+				{
 					leftOrigin = _leftOrigin;
-				if (!_leftOriginInit)
+					if (_leftOriginInit)
+						_lastLeftOrigin = leftOrigin;
+				}
+				else if (!_leftOriginInit)
 				{
 					_leftOriginInit = true;
 					_lastLeftOrigin = leftOrigin;
@@ -390,7 +396,8 @@ public class VarjoEyeIntegration : ResoniteMod
 				{
 					leftOrigin = _lastLeftOrigin;
 				}
-				_lastLeftOrigin = leftOrigin;
+				if (_leftOriginInit)
+					_lastLeftOrigin = leftOrigin;
 
 				float3 leftRawNormalized = NormalizeSafe(leftRaw, _leftDir);
 				if (leftStable)
@@ -407,8 +414,12 @@ public class VarjoEyeIntegration : ResoniteMod
 			{
 				float3 rightOrigin = ToFloat3(gazeData.rightEye.origin);
 				if (!IsFinite(rightOrigin))
+				{
 					rightOrigin = _rightOrigin;
-				if (!_rightOriginInit)
+					if (_rightOriginInit)
+						_lastRightOrigin = rightOrigin;
+				}
+				else if (!_rightOriginInit)
 				{
 					_rightOriginInit = true;
 					_lastRightOrigin = rightOrigin;
@@ -417,7 +428,8 @@ public class VarjoEyeIntegration : ResoniteMod
 				{
 					rightOrigin = _lastRightOrigin;
 				}
-				_lastRightOrigin = rightOrigin;
+				if (_rightOriginInit)
+					_lastRightOrigin = rightOrigin;
 
 				float3 rightRawNormalized = NormalizeSafe(rightRaw, _rightDir);
 				if (rightStable)
