@@ -462,6 +462,19 @@ public class VarjoEyeIntegration : ResoniteMod
 			ComputeShapes(leftOpenness, ref _leftShapeBaseline, deltaTime, leftEyeOpen, closedThreshold, out float leftWiden, out float leftSqueeze);
 			ComputeShapes(rightOpenness, ref _rightShapeBaseline, deltaTime, rightEyeOpen, closedThreshold, out float rightWiden, out float rightSqueeze);
 
+			// A physically closed eyelid emits no shapes even if its openness
+			// reading still sits in the borderline band.
+			if (_leftClosed)
+			{
+				leftWiden = 0f;
+				leftSqueeze = 0f;
+			}
+			if (_rightClosed)
+			{
+				rightWiden = 0f;
+				rightSqueeze = 0f;
+			}
+
 			// A mirrored untracked eye has no usable baseline of its own, so it
 			// takes the good eye's shapes instead of computing its own against a
 			// frozen divergent baseline.
