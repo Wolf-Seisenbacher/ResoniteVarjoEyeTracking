@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Runtime.InteropServices;
 
 namespace ResoniteVarjoEye;
@@ -116,6 +116,11 @@ public abstract class VarjoInterface
 {
     protected GazeData gazeData;
     protected EyeMeasurements eyeMeasurements;
+
+    // True when Update() got a frame newer than the previous one. The SDK
+    // repeats the last frame when Varjo Base stalls, so consumers use this
+    // to hold their output instead of re-applying stale data.
+    public bool HasFreshData { get; protected set; }
 
     public GazeData GetGazeData()
     {
