@@ -258,8 +258,10 @@ public class VarjoEyeIntegration : ResoniteMod
 			// reading is unreliable; it copies the good partner eye's openness
 			// so tracking loss cannot close or mis-close it. Compensated eyes
 			// stay compromised but tracked and use their own reading.
-			float leftOpenness = MathX.Clamp01(eyeData.leftEyeOpenness);
-			float rightOpenness = MathX.Clamp01(eyeData.rightEyeOpenness);
+			// A NaN openness (bad frame) sanitizes to closed before any state
+			// comparison, smoothing target or clamp.
+			float leftOpenness = float.IsNaN(eyeData.leftEyeOpenness) ? 0f : MathX.Clamp01(eyeData.leftEyeOpenness);
+			float rightOpenness = float.IsNaN(eyeData.rightEyeOpenness) ? 0f : MathX.Clamp01(eyeData.rightEyeOpenness);
 			if (!leftTracked && rightTracked)
 				leftOpenness = rightOpenness;
 			if (!rightTracked && leftTracked)
