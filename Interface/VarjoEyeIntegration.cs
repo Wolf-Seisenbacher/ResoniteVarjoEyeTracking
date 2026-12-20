@@ -421,32 +421,22 @@ public class VarjoEyeIntegration : ResoniteMod
 			float3 leftRaw = ToFloat3(gazeData.leftEye.forward);
 			float3 rightRaw = ToFloat3(gazeData.rightEye.forward);
 
+			// Both eyes deviating about the combined gaze together is binocular
+			// convergence (crossing) and is accepted raw. Only an asymmetric
+			// deviation — exactly one eye beyond the convergence tolerance while
+			// its partner stays inside — sustained for the configured frame
+			// count, is a tracking error worth mirroring.
 			if (leftTracked && rightTracked)
 			{
-				float divergence = AngleBetween(leftRaw, rightRaw);
-				bool divergent = divergence > config.GetValue(divergenceThresholdDeg) * (MathF.PI / 180f);
+				float3 combinedRaw = NormalizeSafe(ToFloat3(gazeData.gaze.forward), _combinedDir);
+				float tolerance = MathX.Max(0f, config.GetValue(convergenceToleranceDeg)) * (MathF.PI / 180f);
+				bool leftDeviant = AngleBetween(leftRaw, combinedRaw) > tolerance;
+				bool rightDeviant = AngleBetween(rightRaw, combinedRaw) > tolerance;
 
-				// Crossing the eyes also makes the two directions disagree, but
-				// the SDK's combined gaze still points where the eyes converge,
-				// so both eyes stay near it. A jittering eye moves away from the
-				// combined gaze while the other holds steady, so it sits far
-				// from it. Only that second case is a tracking error worth
-				// mirroring.
-				if (divergent)
-				{
-					float3 combinedRaw = NormalizeSafe(ToFloat3(gazeData.gaze.forward), _combinedDir);
-					float tolerance = config.GetValue(convergenceToleranceDeg) * (MathF.PI / 180f);
-					bool nearConvergence = AngleBetween(leftRaw, combinedRaw) <= tolerance &&
-						AngleBetween(rightRaw, combinedRaw) <= tolerance;
-					if (!nearConvergence)
-						_divergentFrames++;
-					else
-						_divergentFrames = 0;
-				}
+				if (leftDeviant != rightDeviant)
+					_divergentFrames++;
 				else
-				{
 					_divergentFrames = 0;
-				}
 			}
 			else
 			{
@@ -538,7 +528,7 @@ public class VarjoEyeIntegration : ResoniteMod
 				float3 combinedRaw = NormalizeSafe(ToFloat3(gazeData.gaze.forward), _combinedDir);
 				if (AngleBetween(leftRaw, combinedRaw) >= AngleBetween(rightRaw, combinedRaw))
 				{
-					leftOutDir = rightRaw;
+					leftOutDir = _rightDir;
 					leftOutOrigin = _rightOrigin;
 					leftOutPupil = rightPupil;
 					leftOutOpen = _rightOpen;
@@ -546,7 +536,7 @@ public class VarjoEyeIntegration : ResoniteMod
 				}
 				else
 				{
-					rightOutDir = leftRaw;
+					rightOutDir = _leftDir;
 					rightOutOrigin = _leftOrigin;
 					rightOutPupil = leftPupil;
 					rightOutOpen = _leftOpen;
