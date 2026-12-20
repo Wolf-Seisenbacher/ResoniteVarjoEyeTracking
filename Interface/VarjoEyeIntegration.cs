@@ -258,21 +258,24 @@ public class VarjoEyeIntegration : ResoniteMod
 			int reopenFrameCount = MathX.Max(1, config.GetValue(reopenFrames));
 
 			// A wink closes one eye while the other stays open, and a real wink
-			// keeps the open eye well above the closed threshold, so the two
+			// keeps the open eye well above the wink threshold, so the two
 			// readings stay far apart. A squint or an extreme viewing angle
 			// degrades both eyes into the same borderline band; there the closed
-			// reading is an artifact: the counters reset and the eyes stay open
-			// instead of flickering shut. A real blink drops both eyes below the
-			// closed threshold, which is outside the band, so it closes.
-			bool leftGood = leftTracked && eyeData.leftEyeOpenness >= closedThreshold;
-			bool rightGood = rightTracked && eyeData.rightEyeOpenness >= closedThreshold;
+			// reading is an artifact: the counters reset and no eye transitions
+			// to closed, though an eye already closed stays closed. A real blink
+			// drops both eyes below the closed threshold, which is outside the
+			// band, so it closes.
+			bool leftGood = leftTracked && eyeData.leftEyeOpenness >= winkThreshold;
+			bool rightGood = rightTracked && eyeData.rightEyeOpenness >= winkThreshold;
 
 			bool leftBorderline = leftTracked && eyeData.leftEyeOpenness >= closedThreshold && eyeData.leftEyeOpenness < winkThreshold;
 			bool rightBorderline = rightTracked && eyeData.rightEyeOpenness >= closedThreshold && eyeData.rightEyeOpenness < winkThreshold;
 
 			if (leftBorderline && rightBorderline)
 			{
-				// Both eyes in the borderline band together: artifact, hold open.
+				// Both eyes in the borderline band together: artifact, no
+				// transition. A squint must not close the eyes, and a closed
+				// eye stays closed until the reopen path runs.
 				_leftBadFrames = 0;
 				_rightBadFrames = 0;
 				_leftGoodFrames = 0;
@@ -280,6 +283,9 @@ public class VarjoEyeIntegration : ResoniteMod
 			}
 			else
 			{
+				// One eye sitting in the band while its partner stays above the
+				// wink threshold is a wink: the banded eye closes through the
+				// normal close path instead of being rescued as an artifact.
 				if (leftGood)
 				{
 					_leftBadFrames = 0;
@@ -289,7 +295,7 @@ public class VarjoEyeIntegration : ResoniteMod
 						_leftGoodFrames = 0;
 					}
 				}
-				else
+				else if (leftBorderline && !_leftClosed)
 				{
 					_leftGoodFrames = 0;
 					if (++_leftBadFrames >= closeFrameCount)
@@ -305,7 +311,7 @@ public class VarjoEyeIntegration : ResoniteMod
 						_rightGoodFrames = 0;
 					}
 				}
-				else
+				else if (rightBorderline && !_rightClosed)
 				{
 					_rightGoodFrames = 0;
 					if (++_rightBadFrames >= closeFrameCount)
