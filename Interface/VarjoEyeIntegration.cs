@@ -9,12 +9,6 @@ namespace ResoniteVarjoEye;
 
 public class VarjoEyeIntegration : ResoniteMod
 {
-	[AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<bool> useLegacyBlinkDetection = new ModConfigurationKey<bool>("using_blink_detection", "Use Legacy Blink Detection", () => false);
-
-	[AutoRegisterConfigKey]
-    public readonly static ModConfigurationKey<bool> blinkSmoothing = new ModConfigurationKey<bool>("using_blink_smoothing", "Use Blink Smoothing", () => true);
-
     [AutoRegisterConfigKey]
 	public readonly static ModConfigurationKey<bool> useLegacyPupilDilation = new ModConfigurationKey<bool>("use_Legacy_Pupil_Dilation", "Use Legacy Pupil Dilation", () => false);
 
@@ -22,26 +16,12 @@ public class VarjoEyeIntegration : ResoniteMod
 	public readonly static ModConfigurationKey<float> userPupilScale = new ModConfigurationKey<float>("pupil_Dilaiton_Scale", "Pupil Dilation Scale. Used to correct legacy Varjo Companion readings", () => 0.008f);
 
     [AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<float> blinkSpeed = new ModConfigurationKey<float>("blink_Speed", "Blink Speed", () => 10.0f);
-
     [AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<float> middleStateSpeedMultiplier = new ModConfigurationKey<float>("middle_State_Speed_Multiplier", "Middle State Speed Multiplier", () => 0.025f);
-
     [AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<float> blinkDetectionMultiplier = new ModConfigurationKey<float>("blink_Detection_Multiplier", "Blink Detection Multiplier", () => 2.0f);
-
     [AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<float> fullOpenState = new ModConfigurationKey<float>("full_Open_State", "Fully Open State", () => 1.0f);
-
     [AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<float> halfOpenState = new ModConfigurationKey<float>("half_Open_State", "Half Open State", () => 0.5f);
-
     [AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<float> quarterOpenState = new ModConfigurationKey<float>("quarter_Open_State", "Quarter Open State", () => 0.25f);
-
     [AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<float> closedState = new ModConfigurationKey<float>("closed_State", "Eye Closed State", () => 0.0f);
-
 	[AutoRegisterConfigKey]
 	public readonly static ModConfigurationKey<float> minPupilSize = new ModConfigurationKey<float>("min_Pupil_Size", "Minimum Pupil Size", () => 0.003f);
 
@@ -142,13 +122,7 @@ public class VarjoEyeIntegration : ResoniteMod
 		private float _leftOpen = 1.0f;
 		private float _rightOpen = 1.0f;
 
-		private bool _previouslyClosedRight = false;
-		private bool _previouslyClosedLeft = false;
-
-		private float _leftEyeBlinkMultiplier = 1.0f;
-		private float _rightEyeBlinkMultiplier = 1.0f;
-
-		// Blink state machine (non-legacy path)
+		// Blink state machine
 		private bool _leftClosed;
 		private bool _rightClosed;
 		private int _leftGoodFrames;
@@ -363,75 +337,15 @@ public class VarjoEyeIntegration : ResoniteMod
 			bool leftEyeOpen = !_leftClosed && leftTracked;
 			bool rightEyeOpen = !_rightClosed && rightTracked;
 
-			if (config.GetValue(useLegacyBlinkDetection))
-            {
-				var leftOpen =
-					gazeData.leftStatus == GazeEyeStatus.Tracked ? config.GetValue(fullOpenState) : (
-					gazeData.leftStatus == GazeEyeStatus.Compensated ? config.GetValue(halfOpenState) : (
-					gazeData.leftStatus == GazeEyeStatus.Visible ? config.GetValue(quarterOpenState)
-					: config.GetValue(closedState))); // GazeEyeStatus.Invalid
-
-				var rightOpen =
-					gazeData.rightStatus == GazeEyeStatus.Tracked ? config.GetValue(fullOpenState) : (
-					gazeData.rightStatus == GazeEyeStatus.Compensated ? config.GetValue(halfOpenState) : (
-					gazeData.rightStatus == GazeEyeStatus.Visible ? config.GetValue(quarterOpenState)
-					: config.GetValue(closedState))); // GazeEyeStatus.Invalid
-
-				if (config.GetValue(blinkSmoothing))
-				{
-					// The multiplier speeds up closure right after an eye was
-					// closed, then decays back to 1 while the eye is in a middle
-					// state. It is capped so a long closure can't make closure
-					// instant.
-					const float maxBlinkMultiplier = 8.0f;
-
-					if (_previouslyClosedLeft && gazeData.leftStatus == GazeEyeStatus.Invalid)
-					{
-						_leftEyeBlinkMultiplier = MathX.Min(maxBlinkMultiplier, _leftEyeBlinkMultiplier + config.GetValue(blinkDetectionMultiplier));
-					}
-					else if (gazeData.leftStatus == GazeEyeStatus.Compensated || gazeData.leftStatus == GazeEyeStatus.Visible)
-					{
-						_leftEyeBlinkMultiplier = MathX.Max(1.0f, _leftEyeBlinkMultiplier - 1.0f);
-					}
-					else
-					{
-						_leftEyeBlinkMultiplier = 1.0f;
-					}
-
-					if (_previouslyClosedRight && gazeData.rightStatus == GazeEyeStatus.Invalid)
-					{
-						_rightEyeBlinkMultiplier = MathX.Min(maxBlinkMultiplier, _rightEyeBlinkMultiplier + config.GetValue(blinkDetectionMultiplier));
-					}
-					else if (gazeData.rightStatus == GazeEyeStatus.Compensated || gazeData.rightStatus == GazeEyeStatus.Visible)
-					{
-						_rightEyeBlinkMultiplier = MathX.Max(1.0f, _rightEyeBlinkMultiplier - 1.0f);
-					}
-					else
-					{
-						_rightEyeBlinkMultiplier = 1.0f;
-					}
-
-					_previouslyClosedLeft = gazeData.leftStatus == GazeEyeStatus.Invalid;
-					_previouslyClosedRight = gazeData.rightStatus == GazeEyeStatus.Invalid;
-				}
-
-				// Exponential smoothing: the multiplier can push the rate past 1.0,
-				// and a lerp would overshoot the target there. This can't overshoot.
-				_leftOpen = Smooth(_leftOpen, leftOpen, config.GetValue(blinkSpeed) * _leftEyeBlinkMultiplier, deltaTime);
-				_rightOpen = Smooth(_rightOpen, rightOpen, config.GetValue(blinkSpeed) * _rightEyeBlinkMultiplier, deltaTime);
-			}
+			if (_leftClosed)
+				_leftOpen = Smooth(_leftOpen, 0f, config.GetValue(closeRate), deltaTime);
 			else
-			{
-				if (_leftClosed)
-					_leftOpen = Smooth(_leftOpen, 0f, config.GetValue(closeRate), deltaTime);
-				else
-					_leftOpen = Smooth(_leftOpen, leftOpenness, config.GetValue(openRate), deltaTime);
+				_leftOpen = Smooth(_leftOpen, leftOpenness, config.GetValue(openRate), deltaTime);
 
-				if (_rightClosed)
-					_rightOpen = Smooth(_rightOpen, 0f, config.GetValue(closeRate), deltaTime);
-				else
-					_rightOpen = Smooth(_rightOpen, rightOpenness, config.GetValue(openRate), deltaTime);
-			}
+			if (_rightClosed)
+				_rightOpen = Smooth(_rightOpen, 0f, config.GetValue(closeRate), deltaTime);
+			else
+				_rightOpen = Smooth(_rightOpen, rightOpenness, config.GetValue(openRate), deltaTime);
 
 			// Both eyes moving together is a real saccade and gets followed raw.
 			// When both eyes track but disagree beyond the threshold for several
