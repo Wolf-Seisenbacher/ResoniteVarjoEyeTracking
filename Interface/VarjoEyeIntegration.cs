@@ -8,13 +8,6 @@ namespace ResoniteVarjoEye;
 
 public class VarjoEyeIntegration : ResoniteMod
 {
-    [AutoRegisterConfigKey]
-    [AutoRegisterConfigKey]
-    [AutoRegisterConfigKey]
-    [AutoRegisterConfigKey]
-    [AutoRegisterConfigKey]
-    [AutoRegisterConfigKey]
-    [AutoRegisterConfigKey]
 	[AutoRegisterConfigKey]
 	public readonly static ModConfigurationKey<float> minPupilSize = new ModConfigurationKey<float>("min_Pupil_Size", "Minimum Pupil Size", () => 0.003f);
 
@@ -34,13 +27,13 @@ public class VarjoEyeIntegration : ResoniteMod
 	public readonly static ModConfigurationKey<float> winkOpennessMargin = new ModConfigurationKey<float>("blink_Wink_Margin", "Openness band above the closed threshold where an eye reads as borderline. When both eyes sit in this band together the readings are treated as a squint artifact; one eye alone in the band is a wink and closes.", () => 0.15f);
 
 	[AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<int> reopenFrames = new ModConfigurationKey<int>("blink_Reopen_Frames", "Consecutive good tracking frames required before a closed eye may reopen. Debounces auto-recalibration glitches.", () => 2);
+	public readonly static ModConfigurationKey<int> reopenFrames = new ModConfigurationKey<int>("blink_Reopen_Frames", "Consecutive frames above the closed threshold required before a closed eye may reopen. Debounces auto-recalibration glitches.", () => 2);
 
 	[AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<float> divergenceThresholdDeg = new ModConfigurationKey<float>("gaze_Divergence_Threshold_Deg", "When both eyes report good tracking but disagree by more than this, the worse eye is treated as a tracking error and mirrors the other eye.", () => 8.0f);
+	public readonly static ModConfigurationKey<float> divergenceThresholdDeg = new ModConfigurationKey<float>("gaze_Divergence_Threshold_Deg", "Legacy eye divergence threshold in degrees. Unused since mirroring switched to per-eye deviation from the SDK combined gaze; kept so saved configs do not reset.", () => 8.0f);
 
 	[AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<int> divergenceFrames = new ModConfigurationKey<int>("gaze_Divergence_Frames", "Consecutive divergent frames before the mirroring kicks in. Real vergence ramps up over several frames.", () => 3);
+	public readonly static ModConfigurationKey<int> divergenceFrames = new ModConfigurationKey<int>("gaze_Divergence_Frames", "Consecutive frames where exactly one eye sits beyond the convergence tolerance before mirroring kicks in.", () => 3);
 
 	[AutoRegisterConfigKey]
 	public readonly static ModConfigurationKey<float> convergenceToleranceDeg = new ModConfigurationKey<float>("gaze_Convergence_Tolerance_Deg", "How far an eye may deviate from the SDK's combined gaze before it counts as deviant. Crossing eyes stay symmetric about the combined gaze and are accepted; only a single eye beyond this tolerance is mirrored.", () => 12.0f);
@@ -149,7 +142,7 @@ public class VarjoEyeIntegration : ResoniteMod
 		private bool _rightOriginInit;
 		private double _lastFocusDistance = -1.0;
 
-		// Consecutive frames where both eyes track but disagree beyond the threshold
+		// Consecutive frames where exactly one eye deviates beyond the convergence tolerance
 		private int _divergentFrames;
 
 		// Resting-openness baselines for the Widen/Squeeze shape mapping
@@ -321,8 +314,8 @@ public class VarjoEyeIntegration : ResoniteMod
 				}
 			}
 
-			// Only update the widen baselines while the eye is genuinely open, so
-			// blinks don't drag the resting baseline down.
+			// Only let an eye adapt its shape baseline while it is genuinely open,
+			// so blinks don't drag the resting baseline down.
 			bool leftEyeOpen = !_leftClosed && leftTracked;
 			bool rightEyeOpen = !_rightClosed && rightTracked;
 
@@ -529,7 +522,7 @@ public class VarjoEyeIntegration : ResoniteMod
 				// Focus distance drifts as the scene changes; a half-meter jump in
 				// one frame is a misread, so hold the previous value.
 				float focus = (float)gazeData.focusDistance;
-				if (_lastFocusDistance >= 0f && MathF.Abs(focus - (float)_lastFocusDistance) > config.GetValue(focusJitterThreshold))
+				if (_lastFocusDistance >= 0f && MathF.Abs(focus - (float)_lastFocusDistance) > MathX.Max(0f, config.GetValue(focusJitterThreshold)))
 					focus = (float)_lastFocusDistance;
 				_lastFocusDistance = focus;
 				eyes.ConvergenceDistance = focus;
