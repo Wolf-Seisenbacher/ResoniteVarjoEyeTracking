@@ -27,7 +27,7 @@ public class VarjoEyeIntegration : ResoniteMod
 	public readonly static ModConfigurationKey<float> winkOpennessMargin = new ModConfigurationKey<float>("blink_Wink_Margin", "Openness band above the closed threshold where an eye reads as borderline. When both eyes sit in this band together the readings are treated as a squint artifact; one eye alone in the band is a wink and closes.", () => 0.15f);
 
 	[AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<int> reopenFrames = new ModConfigurationKey<int>("blink_Reopen_Frames", "Consecutive frames above the closed threshold required before a closed eye may reopen. Debounces auto-recalibration glitches.", () => 2);
+	public readonly static ModConfigurationKey<int> reopenFrames = new ModConfigurationKey<int>("blink_Reopen_Frames", "Consecutive frames at or above the wink threshold (fully open) required before a closed eye may reopen. Debounces auto-recalibration glitches.", () => 2);
 
 	[AutoRegisterConfigKey]
 	public readonly static ModConfigurationKey<int> divergenceFrames = new ModConfigurationKey<int>("gaze_Divergence_Frames", "Consecutive frames where exactly one eye sits beyond the convergence tolerance before mirroring kicks in.", () => 3);
