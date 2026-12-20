@@ -493,60 +493,69 @@ public class VarjoEyeIntegration : ResoniteMod
 				_rightOrigin = rightOrigin;
 			}
 
-			// If exactly one eye has good tracking, the other copies its
-			// direction and origin so a dropped eye never drifts or vibrates on
-			// its own. If both eyes drop, each holds its last direction.
-			float3 leftOutDir = _leftDir;
-			float3 rightOutDir = _rightDir;
-			float3 leftOutOrigin = _leftOrigin;
-			float3 rightOutOrigin = _rightOrigin;
+			// If exactly one eye has usable tracking, the other copies its
+			// direction, origin, pupil, openness and shapes so a dropped eye
+			// never drifts, vibrates or closes on its own. A physically closed
+			// (wink/blink) eye keeps its own closure instead of being overwritten
+			// with the good eye's open data. If both eyes drop, each holds its
+			// last direction.
+			bool leftMirror = leftTracked != rightTracked && rightTracked && !_leftClosed;
+			bool rightMirror = leftTracked != rightTracked && leftTracked && !_rightClosed;
 
-			if (leftTracked != rightTracked)
-			{
-				if (rightTracked)
-				{
-					leftOutDir = _rightDir;
-					leftOutOrigin = _rightOrigin;
-				}
-				else
-				{
-					rightOutDir = _leftDir;
-					rightOutOrigin = _leftOrigin;
-				}
-			}
-
-			if (_divergentFrames >= MathX.Max(1, config.GetValue(divergenceFrames)))
-			{
-				// Mirror whichever eye sits further from the SDK's combined
-				// gaze. The mirrored eye takes the steady eye's current-frame
-				// direction and origin, so there is no frame of lag and the pair
-				// reads as converged instead of crossing.
-				float3 combinedRaw = NormalizeSafe(ToFloat3(gazeData.gaze.forward), _combinedDir);
-				if (AngleBetween(leftRaw, combinedRaw) >= AngleBetween(rightRaw, combinedRaw))
-				{
-					leftOutDir = rightRaw;
-					leftOutOrigin = _rightOrigin;
-				}
-				else
-				{
-					rightOutDir = leftRaw;
-					rightOutOrigin = _leftOrigin;
-				}
-			}
+			float3 leftOutDir = leftMirror ? _rightDir : _leftDir;
+			float3 rightOutDir = rightMirror ? _leftDir : _rightDir;
+			float3 leftOutOrigin = leftMirror ? _rightOrigin : _leftOrigin;
+			float3 rightOutOrigin = rightMirror ? _leftOrigin : _rightOrigin;
+			float leftOutPupil = leftMirror ? rightPupil : leftPupil;
+			float rightOutPupil = rightMirror ? leftPupil : rightPupil;
+			float leftOutOpen = leftMirror ? _rightOpen : _leftOpen;
+			float rightOutOpen = rightMirror ? _leftOpen : _rightOpen;
 
 			// Visible means the eye is seen but not reliably tracked, so it
 			// reports as untracked rather than claiming tracking it doesn't have.
 			bool leftStatus = gazeData.leftStatus == GazeEyeStatus.Compensated ||
 			                  gazeData.leftStatus == GazeEyeStatus.Tracked;
-			
+
 			bool rightStatus = gazeData.rightStatus == GazeEyeStatus.Compensated ||
 			                   gazeData.rightStatus == GazeEyeStatus.Tracked;
+
+			// A mirrored open eye actually receives the good eye's data, so it
+			// reports tracking; a closed eye keeps its closure and untracked
+			// status.
+			bool leftEffective = (leftStatus || leftMirror) && !calibrating;
+			bool rightEffective = (rightStatus || rightMirror) && !calibrating;
 
 			float leftWiden = ComputeWiden(eyeData.leftEyeOpenness, ref _leftWidenBaseline, deltaTime, leftEyeOpen, closedThreshold);
 			float rightWiden = ComputeWiden(eyeData.rightEyeOpenness, ref _rightWidenBaseline, deltaTime, rightEyeOpen, closedThreshold);
 
-			_lastLeftPupil = leftPupil;
-			_lastRightPupil = rightPupil;
+			if (_divergentFrames >= MathX.Max(1, config.GetValue(divergenceFrames)))
+			{
+				// Mirror whichever eye sits further from the SDK's combined
+				// gaze. The mirrored eye takes the steady eye's current-frame
+				// direction, origin, pupil, openness and shapes, so there is no
+				// frame of lag and the pair reads as converged instead of
+				// crossing.
+				float3 combinedRaw = NormalizeSafe(ToFloat3(gazeData.gaze.forward), _combinedDir);
+				if (AngleBetween(leftRaw, combinedRaw) >= AngleBetween(rightRaw, combinedRaw))
+				{
+					leftOutDir = rightRaw;
+					leftOutOrigin = _rightOrigin;
+					leftOutPupil = rightPupil;
+					leftOutOpen = _rightOpen;
+					leftWiden = rightWiden;
+				}
+				else
+				{
+					rightOutDir = leftRaw;
+					rightOutOrigin = _leftOrigin;
+					rightOutPupil = leftPupil;
+					rightOutOpen = _leftOpen;
+					rightWiden = leftWiden;
+				}
+			}
+
+			_lastLeftPupil = leftOutPupil;
+			_lastRightPupil = rightOutPupil;
 			_lastLeftWiden = leftWiden;
 			_lastRightWiden = rightWiden;
 
@@ -555,8 +564,8 @@ public class VarjoEyeIntegration : ResoniteMod
 			_outLeftOrigin = leftOutOrigin;
 			_outRightOrigin = rightOutOrigin;
 
-			UpdateEye(leftOutDir, leftOutOrigin, leftStatus && !calibrating, leftPupil, _leftOpen, leftWiden, eyes.LeftEye);
-			UpdateEye(rightOutDir, rightOutOrigin, rightStatus && !calibrating, rightPupil, _rightOpen, rightWiden, eyes.RightEye);
+			UpdateEye(leftOutDir, leftOutOrigin, leftEffective, leftOutPupil, leftOutOpen, leftWiden, eyes.LeftEye);
+			UpdateEye(rightOutDir, rightOutOrigin, rightEffective, rightOutPupil, rightOutOpen, rightWiden, eyes.RightEye);
 
 			bool combinedStatus = gazeData.status == GazeStatus.Valid && !calibrating;
 			float combinedPupil = MathX.Average(leftPupil, rightPupil);
