@@ -565,7 +565,16 @@ public class VarjoEyeIntegration : ResoniteMod
 
 			if (combinedStatus)
 			{
-				_combinedDir = NormalizeSafe(ToFloat3(gazeData.gaze.forward), _combinedDir);
+				float3 combinedRawNormalized = NormalizeSafe(ToFloat3(gazeData.gaze.forward), _combinedDir);
+				// Good tracking snaps to the raw ray; degraded stability gets the
+				// same exponential blend the unstable eyes use.
+				if (gazeData.stability >= stabilityThreshold)
+					_combinedDir = combinedRawNormalized;
+				else
+				{
+					float3 combinedBlended = _combinedDir + (combinedRawNormalized - _combinedDir) * SmoothFactor(smoothRate, deltaTime);
+					_combinedDir = NormalizeSafe(combinedBlended, _combinedDir);
+				}
 				_combinedOrigin = ToFloat3(gazeData.gaze.origin);
 			}
 
