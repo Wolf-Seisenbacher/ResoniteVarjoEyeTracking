@@ -30,9 +30,6 @@ public class VarjoEyeIntegration : ResoniteMod
 	public readonly static ModConfigurationKey<int> reopenFrames = new ModConfigurationKey<int>("blink_Reopen_Frames", "Consecutive frames above the closed threshold required before a closed eye may reopen. Debounces auto-recalibration glitches.", () => 2);
 
 	[AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<float> divergenceThresholdDeg = new ModConfigurationKey<float>("gaze_Divergence_Threshold_Deg", "Legacy eye divergence threshold in degrees. Unused since mirroring switched to per-eye deviation from the SDK combined gaze; kept so saved configs do not reset.", () => 8.0f);
-
-	[AutoRegisterConfigKey]
 	public readonly static ModConfigurationKey<int> divergenceFrames = new ModConfigurationKey<int>("gaze_Divergence_Frames", "Consecutive frames where exactly one eye sits beyond the convergence tolerance before mirroring kicks in.", () => 3);
 
 	[AutoRegisterConfigKey]
