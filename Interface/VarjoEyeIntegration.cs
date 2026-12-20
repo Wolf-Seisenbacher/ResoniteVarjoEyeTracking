@@ -316,12 +316,14 @@ public class VarjoEyeIntegration : ResoniteMod
 			bool leftEyeOpen = !_leftClosed && leftTracked;
 			bool rightEyeOpen = !_rightClosed && rightTracked;
 
-			if (_leftClosed)
+			// While the tracker calibrates, hold the lids closed instead of
+			// snapping open on whatever openness the SDK reports mid-calibration.
+			if (_leftClosed || calibrating)
 				_leftOpen = Smooth(_leftOpen, 0f, config.GetValue(closeRate), deltaTime);
 			else
 				_leftOpen = Smooth(_leftOpen, leftOpenness, config.GetValue(openRate), deltaTime);
 
-			if (_rightClosed)
+			if (_rightClosed || calibrating)
 				_rightOpen = Smooth(_rightOpen, 0f, config.GetValue(closeRate), deltaTime);
 			else
 				_rightOpen = Smooth(_rightOpen, rightOpenness, config.GetValue(openRate), deltaTime);
@@ -464,13 +466,14 @@ public class VarjoEyeIntegration : ResoniteMod
 			ComputeShapes(rightOpenness, ref _rightShapeBaseline, deltaTime, rightEyeOpen, closedThreshold, out float rightWiden, out float rightSqueeze);
 
 			// A physically closed eyelid emits no shapes even if its openness
-			// reading still sits in the borderline band.
-			if (_leftClosed)
+			// reading still sits in the borderline band; calibration holds the
+			// lids closed and emits none either.
+			if (_leftClosed || calibrating)
 			{
 				leftWiden = 0f;
 				leftSqueeze = 0f;
 			}
-			if (_rightClosed)
+			if (_rightClosed || calibrating)
 			{
 				rightWiden = 0f;
 				rightSqueeze = 0f;
