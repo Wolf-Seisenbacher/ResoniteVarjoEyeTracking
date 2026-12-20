@@ -395,7 +395,10 @@ public class VarjoEyeIntegration : ResoniteMod
 				if (leftStable)
 					_leftDir = leftRawNormalized;
 				else
-					_leftDir = NormalizeSafe(Vector3.Lerp(_leftDir, leftRawNormalized, SmoothFactor(smoothRate, deltaTime)), _leftDir);
+				{
+					float3 leftBlended = _leftDir + (leftRawNormalized - _leftDir) * SmoothFactor(smoothRate, deltaTime);
+					_leftDir = NormalizeSafe(leftBlended, _leftDir);
+				}
 				_leftOrigin = leftOrigin;
 			}
 
@@ -417,7 +420,10 @@ public class VarjoEyeIntegration : ResoniteMod
 				if (rightStable)
 					_rightDir = rightRawNormalized;
 				else
-					_rightDir = NormalizeSafe(Vector3.Lerp(_rightDir, rightRawNormalized, SmoothFactor(smoothRate, deltaTime)), _rightDir);
+				{
+					float3 rightBlended = _rightDir + (rightRawNormalized - _rightDir) * SmoothFactor(smoothRate, deltaTime);
+					_rightDir = NormalizeSafe(rightBlended, _rightDir);
+				}
 				_rightOrigin = rightOrigin;
 			}
 
