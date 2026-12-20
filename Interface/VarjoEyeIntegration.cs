@@ -290,10 +290,10 @@ public class VarjoEyeIntegration : ResoniteMod
 						_leftGoodFrames = 0;
 					}
 				}
-				else if (leftBorderline && !_leftClosed)
+				else
 				{
 					_leftGoodFrames = 0;
-					if (++_leftBadFrames >= closeFrameCount)
+					if (!_leftClosed && ++_leftBadFrames >= closeFrameCount)
 						_leftClosed = true;
 				}
 
@@ -306,10 +306,10 @@ public class VarjoEyeIntegration : ResoniteMod
 						_rightGoodFrames = 0;
 					}
 				}
-				else if (rightBorderline && !_rightClosed)
+				else
 				{
 					_rightGoodFrames = 0;
-					if (++_rightBadFrames >= closeFrameCount)
+					if (!_rightClosed && ++_rightBadFrames >= closeFrameCount)
 						_rightClosed = true;
 				}
 			}
