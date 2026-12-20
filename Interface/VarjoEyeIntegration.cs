@@ -472,7 +472,7 @@ public class VarjoEyeIntegration : ResoniteMod
 					leftOrigin = _lastLeftOrigin;
 				}
 				_lastLeftOrigin = leftOrigin;
-				_leftDir = leftRaw;
+				_leftDir = NormalizeSafe(leftRaw, _leftDir);
 				_leftOrigin = leftOrigin;
 			}
 
@@ -489,7 +489,7 @@ public class VarjoEyeIntegration : ResoniteMod
 					rightOrigin = _lastRightOrigin;
 				}
 				_lastRightOrigin = rightOrigin;
-				_rightDir = rightRaw;
+				_rightDir = NormalizeSafe(rightRaw, _rightDir);
 				_rightOrigin = rightOrigin;
 			}
 
@@ -564,7 +564,7 @@ public class VarjoEyeIntegration : ResoniteMod
 
 			if (combinedStatus)
 			{
-				_combinedDir = ToFloat3(gazeData.gaze.forward);
+				_combinedDir = NormalizeSafe(ToFloat3(gazeData.gaze.forward), _combinedDir);
 				_combinedOrigin = ToFloat3(gazeData.gaze.origin);
 			}
 
