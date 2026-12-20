@@ -70,7 +70,13 @@ public class VarjoEyeIntegration : ResoniteMod
 	public readonly static ModConfigurationKey<int> divergenceFrames = new ModConfigurationKey<int>("gaze_Divergence_Frames", "Consecutive divergent frames before the mirroring kicks in. Real vergence ramps up over several frames.", () => 3);
 
 	[AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<float> convergenceToleranceDeg = new ModConfigurationKey<float>("gaze_Convergence_Tolerance_Deg", "How far the eyes may disagree from the SDK's convergence direction before mirroring. Crossing eyes stays inside this; a jittering eye moves away from it.", () => 12.0f);
+	public readonly static ModConfigurationKey<float> convergenceToleranceDeg = new ModConfigurationKey<float>("gaze_Convergence_Tolerance_Deg", "How far an eye may deviate from the SDK's combined gaze before it counts as deviant. Crossing eyes stay symmetric about the combined gaze and are accepted; only a single eye beyond this tolerance is mirrored.", () => 12.0f);
+
+	[AutoRegisterConfigKey]
+	public readonly static ModConfigurationKey<float> gazeStabilityThreshold = new ModConfigurationKey<float>("gaze_Stability_Threshold", "Minimum SDK stability (0..1) for an eye or the combined gaze to count as stable. Stable eyes get the raw faithful direction and focus distance updates; unstable eyes are smoothed instead.", () => 0.75f);
+
+	[AutoRegisterConfigKey]
+	public readonly static ModConfigurationKey<float> gazeUnstableSmoothRate = new ModConfigurationKey<float>("gaze_Unstable_Smooth_Rate", "Exponential rate per second applied to an unstable eye's direction while tracking degrades. Assumed frames interpolate toward the raw ray; good tracking snaps back to raw immediately.", () => 8.0f);
 
 	[AutoRegisterConfigKey]
 	public readonly static ModConfigurationKey<float> pupilJitterThreshold = new ModConfigurationKey<float>("pupil_Jitter_Threshold", "Single-frame pupil jumps larger than this (mm) are tracker noise and get rejected in favor of the previous value.", () => 0.8f);
@@ -446,8 +452,20 @@ public class VarjoEyeIntegration : ResoniteMod
 			// The eye barely moves inside the socket; an origin jump of several
 			// centimeters in one frame is a misread, not a real move. The first
 			// tracked frame seeds the baseline, since there is nothing to
-			// compare against yet.
+			// compare against yet. A stable eye gets its raw faithful direction
+			// directly; an unstable eye (untracked, or stability below the
+			// threshold) is exponentially smoothed toward the raw ray so it
+			// never jitters or interpolates during good tracking.
 			float originJitter = MathX.Max(0f, config.GetValue(originJitterThreshold)) * 0.001f;
+			float stabilityThreshold = MathX.Clamp(config.GetValue(gazeStabilityThreshold), 0f, 1f);
+			float smoothRate = MathX.Max(0f, config.GetValue(gazeUnstableSmoothRate));
+
+			bool leftStable = !calibrating &&
+				gazeData.leftStatus == GazeEyeStatus.Tracked &&
+				gazeData.stability >= stabilityThreshold;
+			bool rightStable = !calibrating &&
+				gazeData.rightStatus == GazeEyeStatus.Tracked &&
+				gazeData.stability >= stabilityThreshold;
 
 			if (leftTracked)
 			{
@@ -462,7 +480,12 @@ public class VarjoEyeIntegration : ResoniteMod
 					leftOrigin = _lastLeftOrigin;
 				}
 				_lastLeftOrigin = leftOrigin;
-				_leftDir = NormalizeSafe(leftRaw, _leftDir);
+
+				float3 leftRawNormalized = NormalizeSafe(leftRaw, _leftDir);
+				if (leftStable)
+					_leftDir = leftRawNormalized;
+				else
+					_leftDir = NormalizeSafe(Vector3.Lerp(_leftDir, leftRawNormalized, SmoothFactor(smoothRate, deltaTime)), _leftDir);
 				_leftOrigin = leftOrigin;
 			}
 
@@ -479,7 +502,12 @@ public class VarjoEyeIntegration : ResoniteMod
 					rightOrigin = _lastRightOrigin;
 				}
 				_lastRightOrigin = rightOrigin;
-				_rightDir = NormalizeSafe(rightRaw, _rightDir);
+
+				float3 rightRawNormalized = NormalizeSafe(rightRaw, _rightDir);
+				if (rightStable)
+					_rightDir = rightRawNormalized;
+				else
+					_rightDir = NormalizeSafe(Vector3.Lerp(_rightDir, rightRawNormalized, SmoothFactor(smoothRate, deltaTime)), _rightDir);
 				_rightOrigin = rightOrigin;
 			}
 
@@ -573,7 +601,7 @@ public class VarjoEyeIntegration : ResoniteMod
 			UpdateEye(_combinedDir, _combinedOrigin, combinedStatus, combinedPupil, combinedOpen, 0f, eyes.CombinedEye);
 
 			// Yes, I am aware convergence distance and focus distance are NOT the same thing.
-			if (combinedStatus && gazeData.stability > 0.75 && gazeData.focusDistance > 0.0)
+			if (combinedStatus && gazeData.stability >= stabilityThreshold && gazeData.focusDistance > 0.0)
 			{
 				// Focus distance drifts as the scene changes; a half-meter jump in
 				// one frame is a misread, so hold the previous value.
@@ -612,10 +640,15 @@ public class VarjoEyeIntegration : ResoniteMod
 		// exceeds 1, so the value never overshoots the target.
 		private static float Smooth(float current, float target, float rate, float deltaTime)
 		{
-			if (rate <= 0f || deltaTime <= 0f)
-				return current;
-			float t = 1f - MathF.Exp(-rate * deltaTime);
+			float t = SmoothFactor(rate, deltaTime);
 			return current + (target - current) * t;
+		}
+
+		private static float SmoothFactor(float rate, float deltaTime)
+		{
+			if (rate <= 0f || deltaTime <= 0f)
+				return 0f;
+			return 1f - MathF.Exp(-rate * deltaTime);
 		}
 
 		// Angle between two directions. Inputs are normalized here so a
