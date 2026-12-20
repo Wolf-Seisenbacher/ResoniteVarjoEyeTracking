@@ -377,6 +377,8 @@ public class VarjoEyeIntegration : ResoniteMod
 			if (leftTracked)
 			{
 				float3 leftOrigin = ToFloat3(gazeData.leftEye.origin);
+				if (!IsFinite(leftOrigin))
+					leftOrigin = _leftOrigin;
 				if (!_leftOriginInit)
 				{
 					_leftOriginInit = true;
@@ -402,6 +404,8 @@ public class VarjoEyeIntegration : ResoniteMod
 			if (rightTracked)
 			{
 				float3 rightOrigin = ToFloat3(gazeData.rightEye.origin);
+				if (!IsFinite(rightOrigin))
+					rightOrigin = _rightOrigin;
 				if (!_rightOriginInit)
 				{
 					_rightOriginInit = true;
@@ -596,11 +600,22 @@ public class VarjoEyeIntegration : ResoniteMod
 		private static float3 ToFloat3(Vector v) => new float3((float)v.x, (float)v.y, (float)v.z);
 
 		// Normalize, falling back to the previous direction when the vector is
-		// degenerate so a zero-length input never produces NaN.
+		// degenerate or its length is NaN/Infinity, so no input ever produces
+		// NaN downstream.
 		private static float3 NormalizeSafe(float3 v, float3 fallback)
 		{
 			float length = v.Magnitude;
-			return length > 1e-6f ? v / length : fallback.Normalized;
+			bool finite = length > 1e-6f && !float.IsInfinity(length) && !float.IsNaN(length);
+			if (finite)
+				return v / length;
+			return IsFinite(fallback) ? fallback.Normalized : float3.Forward;
+		}
+
+		private static bool IsFinite(float3 v)
+		{
+			return !float.IsNaN(v.x) && !float.IsInfinity(v.x)
+				&& !float.IsNaN(v.y) && !float.IsInfinity(v.y)
+				&& !float.IsNaN(v.z) && !float.IsInfinity(v.z);
 		}
 
 		// Exponential smoothing, frame-rate independent. The blend factor never
