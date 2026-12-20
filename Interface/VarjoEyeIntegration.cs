@@ -99,6 +99,12 @@ public class VarjoEyeIntegration : ResoniteMod
 	[AutoRegisterConfigKey]
 	public readonly static ModConfigurationKey<float> squeezeRange = new ModConfigurationKey<float>("squeeze_Range", "Openness deviation below the resting baseline that maps to full Squeeze.", () => 0.35f);
 
+	[AutoRegisterConfigKey]
+	public readonly static ModConfigurationKey<float> shapeBaselineAdaptRate = new ModConfigurationKey<float>("shape_Baseline_Adapt_Rate", "Rate per second at which the resting-openness shape baseline adapts while openness stays inside the hold deadband.", () => 0.5f);
+
+	[AutoRegisterConfigKey]
+	public readonly static ModConfigurationKey<float> shapeHoldDeadband = new ModConfigurationKey<float>("shape_Hold_Deadband", "Openness deviation from the baseline inside which it keeps adapting. Outside this (sustained squint or widen) the baseline freezes so the held shape persists.", () => 0.05f);
+
 	public static ModConfiguration config;
 	private static VarjoNativeInterface tracker;
 
@@ -551,8 +557,8 @@ public class VarjoEyeIntegration : ResoniteMod
 			bool leftEffective = (leftStatus || leftMirror) && !calibrating;
 			bool rightEffective = (rightStatus || rightMirror) && !calibrating;
 
-			ComputeShapes(leftOpenness, ref _leftShapeBaseline, leftEyeOpen, closedThreshold, out float leftWiden, out float leftSqueeze);
-			ComputeShapes(rightOpenness, ref _rightShapeBaseline, rightEyeOpen, closedThreshold, out float rightWiden, out float rightSqueeze);
+			ComputeShapes(leftOpenness, ref _leftShapeBaseline, deltaTime, leftEyeOpen, closedThreshold, out float leftWiden, out float leftSqueeze);
+			ComputeShapes(rightOpenness, ref _rightShapeBaseline, deltaTime, rightEyeOpen, closedThreshold, out float rightWiden, out float rightSqueeze);
 
 			if (_divergentFrames >= MathX.Max(1, config.GetValue(divergenceFrames)))
 			{
@@ -679,7 +685,7 @@ public class VarjoEyeIntegration : ResoniteMod
 		// for openness above it, Squeeze for openness below it. The baseline
 		// only initializes from an open-eye reading, so a closed first frame
 		// can't seed it at zero.
-		private void ComputeShapes(float openness, ref float baseline, bool trackBaseline, float closedThreshold, out float widen, out float squeeze)
+		private void ComputeShapes(float openness, ref float baseline, float deltaTime, bool trackBaseline, float closedThreshold, out float widen, out float squeeze)
 		{
 			widen = 0f;
 			squeeze = 0f;
@@ -692,6 +698,12 @@ public class VarjoEyeIntegration : ResoniteMod
 					return;
 				baseline = openness;
 			}
+
+			// The baseline only adapts while the eye stays inside the deadband;
+			// a sustained squint or widen freezes it so the held shape persists.
+			float deadband = MathX.Max(0f, config.GetValue(shapeHoldDeadband));
+			if (trackBaseline && MathF.Abs(openness - baseline) <= deadband)
+				baseline += (openness - baseline) * SmoothFactor(MathX.Max(0f, config.GetValue(shapeBaselineAdaptRate)), deltaTime);
 
 			if (!config.GetValue(widenFromOpenness) && !config.GetValue(squeezeFromOpenness))
 				return;
