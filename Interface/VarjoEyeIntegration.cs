@@ -111,14 +111,6 @@ public class VarjoEyeIntegration : ResoniteMod
 		private float _leftOpen = 1.0f;
 		private float _rightOpen = 1.0f;
 
-		// Blink state machine
-		private bool _leftClosed;
-		private bool _rightClosed;
-		private int _leftGoodFrames;
-		private int _rightGoodFrames;
-		private int _leftBadFrames;
-		private int _rightBadFrames;
-
 		// Gaze output, held across frames when tracking degrades
 		private float3 _leftDir = float3.Forward;
 		private float3 _rightDir = float3.Forward;
@@ -235,104 +227,28 @@ public class VarjoEyeIntegration : ResoniteMod
 			bool rightTracked = !calibrating &&
 				(gazeData.rightStatus == GazeEyeStatus.Tracked || gazeData.rightStatus == GazeEyeStatus.Compensated);
 
-			float closedThreshold = MathX.Max(0f, config.GetValue(closedOpennessThreshold));
-			float winkMargin = MathX.Max(0f, config.GetValue(winkOpennessMargin));
-			float winkThreshold = closedThreshold + winkMargin;
-			int closeFrameCount = MathX.Max(1, config.GetValue(closeFrames));
-			int reopenFrameCount = MathX.Max(1, config.GetValue(reopenFrames));
-
-			// Closure is driven by physical lid openness, not tracking status.
-			// When one eye loses tracking at an extreme angle, its openness
-			// reading is unreliable; it copies the good partner eye's openness
-			// so tracking loss cannot close or mis-close it. Compensated eyes
-			// stay compromised but tracked and use their own reading.
-			// A NaN openness (bad frame) sanitizes to closed before any state
-			// comparison, smoothing target or clamp.
-			float leftOpenness = float.IsNaN(eyeData.leftEyeOpenness) ? 0f : MathX.Clamp01(eyeData.leftEyeOpenness);
-			float rightOpenness = float.IsNaN(eyeData.rightEyeOpenness) ? 0f : MathX.Clamp01(eyeData.rightEyeOpenness);
-			if (!leftTracked && rightTracked)
-				leftOpenness = rightOpenness;
-			if (!rightTracked && leftTracked)
-				rightOpenness = leftOpenness;
-
-			// A wink closes one eye while the other stays open, and a real wink
-			// keeps the open eye well above the wink threshold, so the two
-			// readings stay far apart. A squint or an extreme viewing angle
-			// degrades both eyes into the same borderline band; there the closed
-			// reading is an artifact: the counters reset and no eye transitions
-			// to closed, though an eye already closed stays closed. A real blink
-			// drops both eyes below the closed threshold, which is outside the
-			// band, so it closes.
-			bool leftGood = leftOpenness >= winkThreshold;
-			bool rightGood = rightOpenness >= winkThreshold;
-
-			bool leftBorderline = leftOpenness >= closedThreshold && leftOpenness < winkThreshold;
-			bool rightBorderline = rightOpenness >= closedThreshold && rightOpenness < winkThreshold;
-
-			if (leftBorderline && rightBorderline)
-			{
-				// Both eyes in the borderline band together: artifact, no
-				// transition. A squint must not close the eyes, and a closed
-				// eye stays closed until the reopen path runs.
-				_leftBadFrames = 0;
-				_rightBadFrames = 0;
-				_leftGoodFrames = 0;
-				_rightGoodFrames = 0;
-			}
-			else
-			{
-				// One eye sitting in the band while its partner stays above the
-				// wink threshold is a wink: the banded eye closes through the
-				// normal close path instead of being rescued as an artifact.
-				if (leftGood)
-				{
-					_leftBadFrames = 0;
-					if (_leftClosed && ++_leftGoodFrames >= reopenFrameCount)
-					{
-						_leftClosed = false;
-						_leftGoodFrames = 0;
-					}
-				}
-				else
-				{
-					_leftGoodFrames = 0;
-					if (!_leftClosed && ++_leftBadFrames >= closeFrameCount)
-						_leftClosed = true;
-				}
-
-				if (rightGood)
-				{
-					_rightBadFrames = 0;
-					if (_rightClosed && ++_rightGoodFrames >= reopenFrameCount)
-					{
-						_rightClosed = false;
-						_rightGoodFrames = 0;
-					}
-				}
-				else
-				{
-					_rightGoodFrames = 0;
-					if (!_rightClosed && ++_rightBadFrames >= closeFrameCount)
-						_rightClosed = true;
-				}
-			}
+			// Closure is derived from the tracking status: an Invalid eye status
+			// or an active calibration counts as closed. The closed path Lerp-smooths
+			// the closure so a blink isn't instant; the blend factor is clamped so
+			// it cannot overshoot past 0.
+			bool leftClosed = gazeData.leftStatus == GazeEyeStatus.Invalid || calibrating;
+			bool rightClosed = gazeData.rightStatus == GazeEyeStatus.Invalid || calibrating;
 
 			// Only let an eye adapt its shape baseline while it is genuinely open,
 			// so blinks don't drag the resting baseline down.
-			bool leftEyeOpen = !_leftClosed && leftTracked;
-			bool rightEyeOpen = !_rightClosed && rightTracked;
+			bool leftEyeOpen = !leftClosed && leftTracked;
+			bool rightEyeOpen = !rightClosed && rightTracked;
 
-			// While the tracker calibrates, hold the lids closed instead of
-			// snapping open on whatever openness the SDK reports mid-calibration.
-			if (_leftClosed || calibrating)
-				_leftOpen = Smooth(_leftOpen, 0f, config.GetValue(closeRate), deltaTime);
+			float blinkFactor = MathX.Clamp01(Math.Max(0f, deltaTime * config.GetValue(blinkSpeed) * MathX.Max(0f, config.GetValue(blinkDetectionMultiplier))));
+			if (leftClosed)
+				_leftOpen = MathX.Lerp(_leftOpen, 0f, blinkFactor);
 			else
-				_leftOpen = Smooth(_leftOpen, leftOpenness, config.GetValue(openRate), deltaTime);
+				_leftOpen = Smooth(_leftOpen, float.IsNaN(eyeData.leftEyeOpenness) ? _leftOpen : MathX.Clamp01(eyeData.leftEyeOpenness), config.GetValue(openRate), deltaTime);
 
-			if (_rightClosed || calibrating)
-				_rightOpen = Smooth(_rightOpen, 0f, config.GetValue(closeRate), deltaTime);
+			if (rightClosed)
+				_rightOpen = MathX.Lerp(_rightOpen, 0f, blinkFactor);
 			else
-				_rightOpen = Smooth(_rightOpen, rightOpenness, config.GetValue(openRate), deltaTime);
+				_rightOpen = Smooth(_rightOpen, float.IsNaN(eyeData.rightEyeOpenness) ? _rightOpen : MathX.Clamp01(eyeData.rightEyeOpenness), config.GetValue(openRate), deltaTime);
 
 			// Both eyes moving together is a real saccade and gets followed raw.
 			// When both eyes track but disagree beyond the threshold for several
@@ -454,8 +370,8 @@ public class VarjoEyeIntegration : ResoniteMod
 			// (wink/blink) eye keeps its own closure instead of being overwritten
 			// with the good eye's open data. If both eyes drop, each holds its
 			// last direction.
-			bool leftMirror = leftTracked != rightTracked && rightTracked && !_leftClosed;
-			bool rightMirror = leftTracked != rightTracked && leftTracked && !_rightClosed;
+			bool leftMirror = leftTracked != rightTracked && rightTracked && !leftClosed;
+			bool rightMirror = leftTracked != rightTracked && leftTracked && !rightClosed;
 
 			float3 leftOutDir = leftMirror ? _rightDir : _leftDir;
 			float3 rightOutDir = rightMirror ? _leftDir : _rightDir;
@@ -486,12 +402,12 @@ public class VarjoEyeIntegration : ResoniteMod
 			// A physically closed eyelid emits no shapes even if its openness
 			// reading still sits in the borderline band; calibration holds the
 			// lids closed and emits none either.
-			if (_leftClosed || calibrating)
+			if (leftClosed || calibrating)
 			{
 				leftWiden = 0f;
 				leftSqueeze = 0f;
 			}
-			if (_rightClosed || calibrating)
+			if (rightClosed || calibrating)
 			{
 				rightWiden = 0f;
 				rightSqueeze = 0f;
@@ -527,7 +443,7 @@ public class VarjoEyeIntegration : ResoniteMod
 					// A physically closed left eye keeps its own closure and
 					// zero shapes instead of inheriting the open partner's lid
 					// state through the mirror.
-					if (!_leftClosed)
+					if (!leftClosed)
 					{
 						leftOutOpen = _rightOpen;
 						leftWiden = rightWiden;
@@ -545,7 +461,7 @@ public class VarjoEyeIntegration : ResoniteMod
 					rightOutDir = _leftDir;
 					rightOutOrigin = _leftOrigin;
 					rightOutPupil = leftPupil;
-					if (!_rightClosed)
+					if (!rightClosed)
 					{
 						rightOutOpen = _leftOpen;
 						rightWiden = leftWiden;
