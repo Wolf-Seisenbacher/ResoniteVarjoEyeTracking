@@ -33,9 +33,6 @@ public class VarjoEyeIntegration : ResoniteMod
 	public readonly static ModConfigurationKey<float> originJitterThreshold = new ModConfigurationKey<float>("origin_Jitter_Threshold", "Single-frame gaze origin jumps larger than this (mm) are tracker noise and get rejected in favor of the previous value.", () => 25.0f);
 
 	[AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<float> focusJitterThreshold = new ModConfigurationKey<float>("focus_Jitter_Threshold", "Focus distance jumps larger than this (meters) in one frame are rejected; focus distance changes gradually in real life.", () => 0.5f);
-
-	[AutoRegisterConfigKey]
 	public readonly static ModConfigurationKey<bool> widenFromOpenness = new ModConfigurationKey<bool>("widen_From_Openness", "Drive the avatar Widen shape from openness deviations above a resting baseline.", () => true);
 
 	[AutoRegisterConfigKey]
@@ -114,8 +111,6 @@ public class VarjoEyeIntegration : ResoniteMod
 		private float3 _lastRightOrigin;
 		private bool _leftOriginInit;
 		private bool _rightOriginInit;
-		private double _lastFocusDistance = -1.0;
-
 		// Consecutive frames where exactly one eye deviates beyond the convergence tolerance
 		private int _divergentFrames;
 
@@ -476,15 +471,7 @@ public class VarjoEyeIntegration : ResoniteMod
 
 			// Yes, I am aware convergence distance and focus distance are NOT the same thing.
 			if (combinedStatus && gazeData.focusDistance > 0.0)
-			{
-				// Focus distance drifts as the scene changes; a half-meter jump in
-				// one frame is a misread, so hold the previous value.
-				float focus = (float)gazeData.focusDistance;
-				if (_lastFocusDistance >= 0f && MathF.Abs(focus - (float)_lastFocusDistance) > MathX.Max(0f, config.GetValue(focusJitterThreshold)))
-					focus = (float)_lastFocusDistance;
-				_lastFocusDistance = focus;
-				eyes.ConvergenceDistance = focus;
-			}
+				eyes.ConvergenceDistance = (float)gazeData.focusDistance;
 
 			eyes.FinishUpdate();
 		}
