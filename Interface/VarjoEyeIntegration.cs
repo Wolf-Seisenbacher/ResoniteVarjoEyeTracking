@@ -194,6 +194,8 @@ public class VarjoEyeIntegration : ResoniteMod
 			bool leftClosed = gazeData.leftStatus == GazeEyeStatus.Invalid || calibrating;
 			bool rightClosed = gazeData.rightStatus == GazeEyeStatus.Invalid || calibrating;
 
+			float closedThreshold = MathX.Max(0f, config.GetValue(closedOpennessThreshold));
+
 			// Only let an eye adapt its shape baseline while it is genuinely open,
 			// so blinks don't drag the resting baseline down.
 			bool leftEyeOpen = !leftClosed && leftTracked;
@@ -341,8 +343,8 @@ public class VarjoEyeIntegration : ResoniteMod
 			bool leftEffective = (leftStatus || leftMirror) && !calibrating;
 			bool rightEffective = (rightStatus || rightMirror) && !calibrating;
 
-			ComputeShapes(leftOpenness, ref _leftShapeBaseline, deltaTime, leftEyeOpen, closedThreshold, out float leftWiden, out float leftSqueeze);
-			ComputeShapes(rightOpenness, ref _rightShapeBaseline, deltaTime, rightEyeOpen, closedThreshold, out float rightWiden, out float rightSqueeze);
+			ComputeShapes(MathX.Clamp01(_leftOpen), ref _leftShapeBaseline, deltaTime, leftEyeOpen, closedThreshold, out float leftWiden, out float leftSqueeze);
+			ComputeShapes(MathX.Clamp01(_rightOpen), ref _rightShapeBaseline, deltaTime, rightEyeOpen, closedThreshold, out float rightWiden, out float rightSqueeze);
 
 			// A closed eyelid (Invalid eye status) emits no shapes; calibration
 			// holds the lids closed and emits none either.
@@ -489,14 +491,6 @@ public class VarjoEyeIntegration : ResoniteMod
 			return !float.IsNaN(v.x) && !float.IsInfinity(v.x)
 				&& !float.IsNaN(v.y) && !float.IsInfinity(v.y)
 				&& !float.IsNaN(v.z) && !float.IsInfinity(v.z);
-		}
-
-		// Exponential smoothing, frame-rate independent. The blend factor never
-		// exceeds 1, so the value never overshoots the target.
-		private static float Smooth(float current, float target, float rate, float deltaTime)
-		{
-			float t = SmoothFactor(rate, deltaTime);
-			return current + (target - current) * t;
 		}
 
 		private static float SmoothFactor(float rate, float deltaTime)
