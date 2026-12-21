@@ -27,12 +27,6 @@ public class VarjoEyeIntegration : ResoniteMod
 	public readonly static ModConfigurationKey<float> convergenceToleranceDeg = new ModConfigurationKey<float>("gaze_Convergence_Tolerance_Deg", "How far an eye may deviate from the SDK's combined gaze before it counts as deviant. Crossing eyes stay symmetric about the combined gaze and are accepted; only a single eye beyond this tolerance is mirrored.", () => 12.0f);
 
 	[AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<float> gazeStabilityThreshold = new ModConfigurationKey<float>("gaze_Stability_Threshold", "Minimum SDK stability (0..1) for an eye or the combined gaze to count as stable. Stable eyes get the raw faithful direction and focus distance updates; unstable eyes are smoothed instead.", () => 0.75f);
-
-	[AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<float> gazeUnstableSmoothRate = new ModConfigurationKey<float>("gaze_Unstable_Smooth_Rate", "Exponential rate per second applied to an unstable eye's direction while tracking degrades. Assumed frames interpolate toward the raw ray; good tracking snaps back to raw immediately.", () => 8.0f);
-
-	[AutoRegisterConfigKey]
 	public readonly static ModConfigurationKey<float> pupilJitterThreshold = new ModConfigurationKey<float>("pupil_Jitter_Threshold", "Single-frame pupil jumps larger than this (mm) are tracker noise and get rejected in favor of the previous value.", () => 0.8f);
 
 	[AutoRegisterConfigKey]
@@ -481,7 +475,7 @@ public class VarjoEyeIntegration : ResoniteMod
 			UpdateEye(_combinedDir, _combinedOrigin, combinedStatus, combinedPupil, combinedOpen, combinedWiden, combinedSqueeze, eyes.CombinedEye);
 
 			// Yes, I am aware convergence distance and focus distance are NOT the same thing.
-			if (combinedStatus && gazeData.stability >= stabilityThreshold && gazeData.focusDistance > 0.0)
+			if (combinedStatus && gazeData.focusDistance > 0.0)
 			{
 				// Focus distance drifts as the scene changes; a half-meter jump in
 				// one frame is a misread, so hold the previous value.
