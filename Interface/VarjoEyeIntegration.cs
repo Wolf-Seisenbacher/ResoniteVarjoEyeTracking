@@ -179,13 +179,16 @@ public class VarjoEyeIntegration : ResoniteMod
 				? (float)(gazeData.rightPupilSize * config.GetValue(userPupilScale))
 				: rightPupilMm * 0.001f;
 
-			// Only Tracked/Compensated count as usable. Visible means the eye is
-			// seen but not reliably tracked (mid-saccade or blink), so its
-			// direction is held and it reports as untracked.
+			// Tracked/Compensated count as usable. A lone Visible eye is seen but
+			// not reliably tracked; a Visible pair moving in sync is treated as
+			// raw in-sync eye movement (bothVisibleDir below).
 			bool leftTracked = !calibrating &&
 				(gazeData.leftStatus == GazeEyeStatus.Tracked || gazeData.leftStatus == GazeEyeStatus.Compensated);
 			bool rightTracked = !calibrating &&
 				(gazeData.rightStatus == GazeEyeStatus.Tracked || gazeData.rightStatus == GazeEyeStatus.Compensated);
+			bool bothVisibleDir = !calibrating &&
+				gazeData.leftStatus == GazeEyeStatus.Visible &&
+				gazeData.rightStatus == GazeEyeStatus.Visible;
 
 			// Closure is derived from the tracking status: an Invalid eye status
 			// or an active calibration counts as closed. The closed path Lerp-smooths
@@ -235,7 +238,7 @@ public class VarjoEyeIntegration : ResoniteMod
 			// deviation — exactly one eye beyond the convergence tolerance while
 			// its partner stays inside — sustained for the configured frame
 			// count, is a tracking error worth mirroring.
-			if (leftTracked && rightTracked)
+			if ((leftTracked && rightTracked) || bothVisibleDir)
 			{
 				float3 combinedRaw = NormalizeSafe(ToFloat3(gazeData.gaze.forward), _combinedDir);
 				float tolerance = MathX.Max(0f, config.GetValue(convergenceToleranceDeg)) * (MathF.PI / 180f);
@@ -259,7 +262,10 @@ public class VarjoEyeIntegration : ResoniteMod
 			// with no smoothing; untracked eyes hold their last accepted value.
 			float originJitter = MathX.Max(0f, config.GetValue(originJitterThreshold)) * 0.001f;
 
-			if (leftTracked)
+			bool leftDirActive = leftTracked || bothVisibleDir;
+			bool rightDirActive = rightTracked || bothVisibleDir;
+
+			if (leftDirActive)
 			{
 				float3 leftOrigin = ToFloat3(gazeData.leftEye.origin);
 				// Only a finite origin may seed the jitter baseline; a bad
@@ -286,7 +292,7 @@ public class VarjoEyeIntegration : ResoniteMod
 				_leftOrigin = leftOrigin;
 			}
 
-			if (rightTracked)
+			if (rightDirActive)
 			{
 				float3 rightOrigin = ToFloat3(gazeData.rightEye.origin);
 				if (!IsFinite(rightOrigin))
@@ -340,8 +346,8 @@ public class VarjoEyeIntegration : ResoniteMod
 			// A mirrored open eye actually receives the good eye's data, so it
 			// reports tracking; a closed eye keeps its closure and untracked
 			// status.
-			bool leftEffective = (leftStatus || leftMirror) && !calibrating;
-			bool rightEffective = (rightStatus || rightMirror) && !calibrating;
+			bool leftEffective = (leftStatus || leftMirror || bothVisibleDir) && !calibrating;
+			bool rightEffective = (rightStatus || rightMirror || bothVisibleDir) && !calibrating;
 
 			ComputeShapes(MathX.Clamp01(_leftOpen), ref _leftShapeBaseline, deltaTime, leftEyeOpen, closedThreshold, out float leftWiden, out float leftSqueeze);
 			ComputeShapes(MathX.Clamp01(_rightOpen), ref _rightShapeBaseline, deltaTime, rightEyeOpen, closedThreshold, out float rightWiden, out float rightSqueeze);
