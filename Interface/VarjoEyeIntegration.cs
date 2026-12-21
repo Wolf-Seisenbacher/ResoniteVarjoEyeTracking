@@ -12,12 +12,6 @@ public class VarjoEyeIntegration : ResoniteMod
 	public readonly static ModConfigurationKey<float> minPupilSize = new ModConfigurationKey<float>("min_Pupil_Size", "Minimum pupil diameter emitted for a tracked eye, in meters. NaN pupil readings fall back to this.", () => 0.003f);
 
 	[AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<bool> useLegacyPupilDilation = new ModConfigurationKey<bool>("use_Legacy_Pupil_Dilation", "Use the legacy Varjo Companion pupil dilation path (SDK normalized pupil size times pupil_Dilaiton_Scale) instead of raw SDK pupil diameter in millimeters converted to meters.", () => false);
-
-	[AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<float> userPupilScale = new ModConfigurationKey<float>("pupil_Dilaiton_Scale", "Legacy Varjo Companion pupil dilation scale.", () => 0.008f);
-
-	[AutoRegisterConfigKey]
 	public readonly static ModConfigurationKey<float> blinkSpeed = new ModConfigurationKey<float>("blink_Speed", "Speed of the Lerp-smoothed blink closure while an eye's tracking status is Invalid or the tracker is calibrating. Higher closes blinks faster.", () => 10.0f);
 
 	[AutoRegisterConfigKey]
@@ -172,18 +166,11 @@ public class VarjoEyeIntegration : ResoniteMod
 			// mid-calibration.
 			bool calibrating = gazeData.status == GazeStatus.Adjust;
 
-			float leftPupilMm = eyeData.leftPupilDiameterInMM;
-			float rightPupilMm = eyeData.rightPupilDiameterInMM;
-
-			// Legacy Varjo Companion path scales the SDK's normalized pupil sizes;
-			// the raw path maps each eye's SDK millimeter reading through mm to m.
-			bool legacyPupil = config.GetValue(useLegacyPupilDilation);
-			float leftPupil = legacyPupil
-				? (float)(gazeData.leftPupilSize * config.GetValue(userPupilScale))
-				: leftPupilMm * 0.001f;
-			float rightPupil = legacyPupil
-				? (float)(gazeData.rightPupilSize * config.GetValue(userPupilScale))
-				: rightPupilMm * 0.001f;
+			// Pupil diameter read from the SDK's per-eye millimeter reading,
+			// converted to meters; 0.0 when unavailable, floored by UpdateEye's
+			// min_Pupil_Size clamp.
+			float leftPupil = eyeData.leftPupilDiameterInMM * 0.001f;
+			float rightPupil = eyeData.rightPupilDiameterInMM * 0.001f;
 
 			// Tracked/Compensated count as usable. A lone Visible eye is seen but
 			// not reliably tracked; a Visible pair moving in sync is treated as
