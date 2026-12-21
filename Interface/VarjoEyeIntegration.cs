@@ -12,6 +12,12 @@ public class VarjoEyeIntegration : ResoniteMod
 	public readonly static ModConfigurationKey<float> minPupilSize = new ModConfigurationKey<float>("min_Pupil_Size", "Minimum Pupil Size", () => 0.003f);
 
 	[AutoRegisterConfigKey]
+	public readonly static ModConfigurationKey<float> blinkSpeed = new ModConfigurationKey<float>("blink_Speed", "Speed of the smooth blink closure when an eye loses tracking. Higher closes blinks faster.", () => 10.0f);
+
+	[AutoRegisterConfigKey]
+	public readonly static ModConfigurationKey<float> blinkDetectionMultiplier = new ModConfigurationKey<float>("blink_Detection_Multiplier", "Scales the blink closure speed.", () => 2.0f);
+
+	[AutoRegisterConfigKey]
 	public readonly static ModConfigurationKey<float> closeRate = new ModConfigurationKey<float>("blink_Close_Rate", "Eye closing speed (exponential rate per second). Higher closes blinks faster.", () => 30.0f);
 
 	[AutoRegisterConfigKey]
