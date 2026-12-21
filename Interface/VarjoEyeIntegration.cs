@@ -33,6 +33,12 @@ public class VarjoEyeIntegration : ResoniteMod
 	public readonly static ModConfigurationKey<float> convergenceToleranceDeg = new ModConfigurationKey<float>("gaze_Convergence_Tolerance_Deg", "How far an eye may deviate from the SDK's combined gaze before it counts as deviant. Crossing eyes stay symmetric about the combined gaze and get raw data with no smoothing; only a single eye beyond this tolerance sustained for gaze_Divergence_Frames is mirrored.", () => 12.0f);
 
 	[AutoRegisterConfigKey]
+	public readonly static ModConfigurationKey<float> independentRateDeg = new ModConfigurationKey<float>("gaze_Independent_Rate_Deg", "Per-frame angular change (degrees) a single eye must exceed, while the partner stays below gaze_Independent_Partner_Fraction of this rate, for its deviation from the combined gaze to count as an independent tracking error worth mirroring. Human full-speed saccades at 200Hz stay under this rate.", () => 12.0f);
+
+	[AutoRegisterConfigKey]
+	public readonly static ModConfigurationKey<float> independentPartnerFraction = new ModConfigurationKey<float>("gaze_Independent_Partner_Fraction", "Fraction of gaze_Independent_Rate_Deg the partner eye's per-frame angular change must stay below for the other eye's movement to count as independent. Keeps in-sync saccades, crossing and phoria raw.", () => 0.5f);
+
+	[AutoRegisterConfigKey]
 	public readonly static ModConfigurationKey<float> originJitterThreshold = new ModConfigurationKey<float>("origin_Jitter_Threshold", "Single-frame gaze origin jumps larger than this (mm) are tracker noise and get rejected in favor of the previous value. Directions and openness are never smoothed.", () => 25.0f);
 
 	[AutoRegisterConfigKey]
