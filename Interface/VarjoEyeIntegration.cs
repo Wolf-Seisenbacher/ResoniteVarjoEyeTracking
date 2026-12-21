@@ -9,31 +9,31 @@ namespace ResoniteVarjoEye;
 public class VarjoEyeIntegration : ResoniteMod
 {
 	[AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<float> minPupilSize = new ModConfigurationKey<float>("min_Pupil_Size", "Minimum Pupil Size", () => 0.003f);
+	public readonly static ModConfigurationKey<float> minPupilSize = new ModConfigurationKey<float>("min_Pupil_Size", "Minimum pupil diameter emitted for a tracked eye, in meters. NaN pupil readings fall back to this.", () => 0.003f);
 
 	[AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<bool> useLegacyPupilDilation = new ModConfigurationKey<bool>("use_Legacy_Pupil_Dilation", "Use the legacy Varjo Companion pupil dilation path (SDK pupil size times the legacy scale) instead of raw SDK pupil diameter in millimeters.", () => false);
+	public readonly static ModConfigurationKey<bool> useLegacyPupilDilation = new ModConfigurationKey<bool>("use_Legacy_Pupil_Dilation", "Use the legacy Varjo Companion pupil dilation path (SDK normalized pupil size times pupil_Dilaiton_Scale) instead of raw SDK pupil diameter in millimeters converted to meters.", () => false);
 
 	[AutoRegisterConfigKey]
 	public readonly static ModConfigurationKey<float> userPupilScale = new ModConfigurationKey<float>("pupil_Dilaiton_Scale", "Legacy Varjo Companion pupil dilation scale.", () => 0.008f);
 
 	[AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<float> blinkSpeed = new ModConfigurationKey<float>("blink_Speed", "Speed of the smooth blink closure when an eye loses tracking. Higher closes blinks faster.", () => 10.0f);
+	public readonly static ModConfigurationKey<float> blinkSpeed = new ModConfigurationKey<float>("blink_Speed", "Speed of the Lerp-smoothed blink closure while an eye's tracking status is Invalid or the tracker is calibrating. Higher closes blinks faster.", () => 10.0f);
 
 	[AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<float> blinkDetectionMultiplier = new ModConfigurationKey<float>("blink_Detection_Multiplier", "Scales the blink closure speed.", () => 2.0f);
+	public readonly static ModConfigurationKey<float> blinkDetectionMultiplier = new ModConfigurationKey<float>("blink_Detection_Multiplier", "Scales the blink closure speed; the blend factor stays clamped so closure cannot overshoot past fully closed.", () => 2.0f);
 
 	[AutoRegisterConfigKey]
 	public readonly static ModConfigurationKey<float> closedOpennessThreshold = new ModConfigurationKey<float>("blink_Closed_Threshold", "SDK openness below this counts as closed for shape gating and resting-baseline seeding.", () => 0.08f);
 
 	[AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<int> divergenceFrames = new ModConfigurationKey<int>("gaze_Divergence_Frames", "Consecutive frames where exactly one eye sits beyond the convergence tolerance before mirroring kicks in.", () => 3);
+	public readonly static ModConfigurationKey<int> divergenceFrames = new ModConfigurationKey<int>("gaze_Divergence_Frames", "Consecutive frames where exactly one eye sits beyond the convergence tolerance while the other stays inside, before that deviant eye mirrors the steady eye's raw direction, origin, openness and shapes.", () => 3);
 
 	[AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<float> convergenceToleranceDeg = new ModConfigurationKey<float>("gaze_Convergence_Tolerance_Deg", "How far an eye may deviate from the SDK's combined gaze before it counts as deviant. Crossing eyes stay symmetric about the combined gaze and are accepted; only a single eye beyond this tolerance is mirrored.", () => 12.0f);
+	public readonly static ModConfigurationKey<float> convergenceToleranceDeg = new ModConfigurationKey<float>("gaze_Convergence_Tolerance_Deg", "How far an eye may deviate from the SDK's combined gaze before it counts as deviant. Crossing eyes stay symmetric about the combined gaze and get raw data with no smoothing; only a single eye beyond this tolerance sustained for gaze_Divergence_Frames is mirrored.", () => 12.0f);
 
 	[AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<float> originJitterThreshold = new ModConfigurationKey<float>("origin_Jitter_Threshold", "Single-frame gaze origin jumps larger than this (mm) are tracker noise and get rejected in favor of the previous value.", () => 25.0f);
+	public readonly static ModConfigurationKey<float> originJitterThreshold = new ModConfigurationKey<float>("origin_Jitter_Threshold", "Single-frame gaze origin jumps larger than this (mm) are tracker noise and get rejected in favor of the previous value. Directions and openness are never smoothed.", () => 25.0f);
 
 	[AutoRegisterConfigKey]
 	public readonly static ModConfigurationKey<bool> widenFromOpenness = new ModConfigurationKey<bool>("widen_From_Openness", "Drive the avatar Widen shape from openness deviations above a resting baseline.", () => true);
