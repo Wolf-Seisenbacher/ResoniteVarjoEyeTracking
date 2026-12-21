@@ -27,10 +27,10 @@ public class VarjoEyeIntegration : ResoniteMod
 	public readonly static ModConfigurationKey<float> closedOpennessThreshold = new ModConfigurationKey<float>("blink_Closed_Threshold", "SDK openness below this counts as closed for shape gating and resting-baseline seeding.", () => 0.08f);
 
 	[AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<int> divergenceFrames = new ModConfigurationKey<int>("gaze_Divergence_Frames", "Consecutive frames where exactly one eye sits beyond the convergence tolerance while the other stays inside, before that deviant eye mirrors the steady eye's raw direction, origin, openness and shapes.", () => 3);
+	public readonly static ModConfigurationKey<int> divergenceFrames = new ModConfigurationKey<int>("gaze_Divergence_Frames", "Consecutive frames where a deviant eye moves independently (per-frame angular change above gaze_Independent_Rate_Deg while the partner stays nearly still) before that eye mirrors the steady partner's raw direction, origin, openness and shapes.", () => 3);
 
 	[AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<float> convergenceToleranceDeg = new ModConfigurationKey<float>("gaze_Convergence_Tolerance_Deg", "How far an eye may deviate from the SDK's combined gaze before it counts as deviant. Crossing eyes stay symmetric about the combined gaze and get raw data with no smoothing; only a single eye beyond this tolerance sustained for gaze_Divergence_Frames is mirrored.", () => 12.0f);
+	public readonly static ModConfigurationKey<float> convergenceToleranceDeg = new ModConfigurationKey<float>("gaze_Convergence_Tolerance_Deg", "How far an eye may deviate from the SDK's combined gaze before it counts as deviant. Crossing eyes stay symmetric about the combined gaze and get raw data with no smoothing; only independently moving deviant eyes beyond this tolerance are mirrored, sustained for gaze_Divergence_Frames. Static asymmetric offsets (strabismus, phoria) that do not move independently are never mirrored.", () => 12.0f);
 
 	[AutoRegisterConfigKey]
 	public readonly static ModConfigurationKey<float> independentRateDeg = new ModConfigurationKey<float>("gaze_Independent_Rate_Deg", "Per-frame angular change (degrees) a single eye must exceed, while the partner stays below gaze_Independent_Partner_Fraction of this rate, for its deviation from the combined gaze to count as an independent tracking error worth mirroring. Human full-speed saccades at 200Hz stay under this rate.", () => 12.0f);
@@ -235,12 +235,16 @@ public class VarjoEyeIntegration : ResoniteMod
 			}
 
 			// Both eyes moving together is a real saccade and gets followed raw.
-			// When both eyes track but disagree beyond the threshold for several
-			// consecutive frames, one of them is misreporting (squints degrade
-			// tracking), so the eye further from the SDK's combined gaze mirrors
-			// the other instead of jittering on its own.
+			// A deviant eye whose per-frame movement is independent of its
+			// nearly-still partner (squint jitter, one eye vibrating away from
+			// convergence) is a tracking error worth mirroring; static asymmetric
+			// offsets like strabismus or phoria have zero per-frame deltas and
+			// stay raw.
 			float3 leftRaw = ToFloat3(gazeData.leftEye.forward);
 			float3 rightRaw = ToFloat3(gazeData.rightEye.forward);
+
+			bool leftIndependentDev = false;
+			bool rightIndependentDev = false;
 
 			// Both eyes deviating about the combined gaze together is binocular
 			// convergence (crossing) and is accepted raw. Only an asymmetric
@@ -254,13 +258,23 @@ public class VarjoEyeIntegration : ResoniteMod
 				bool leftDeviant = AngleBetween(leftRaw, combinedRaw) > tolerance;
 				bool rightDeviant = AngleBetween(rightRaw, combinedRaw) > tolerance;
 
-				if (leftDeviant != rightDeviant)
+				float rateDeg = MathX.Max(0f, config.GetValue(independentRateDeg));
+				float partnerFraction = MathX.Clamp(config.GetValue(independentPartnerFraction), 0f, 1f);
+				float leftDeltaDeg = AngleBetween(leftRaw, _leftDir) * (180f / MathF.PI);
+				float rightDeltaDeg = AngleBetween(rightRaw, _rightDir) * (180f / MathF.PI);
+
+				leftIndependentDev = leftDeviant && leftDeltaDeg > rateDeg && rightDeltaDeg < rateDeg * partnerFraction;
+				rightIndependentDev = rightDeviant && rightDeltaDeg > rateDeg && leftDeltaDeg < rateDeg * partnerFraction;
+
+				if (leftIndependentDev || rightIndependentDev)
 					_divergentFrames++;
 				else
 					_divergentFrames = 0;
 			}
 			else
 			{
+				leftIndependentDev = false;
+				rightIndependentDev = false;
 				_divergentFrames = 0;
 			}
 
@@ -390,13 +404,11 @@ public class VarjoEyeIntegration : ResoniteMod
 
 			if (_divergentFrames >= MathX.Max(1, config.GetValue(divergenceFrames)))
 			{
-				// Mirror whichever eye sits further from the SDK's combined
-				// gaze. The mirrored eye takes the steady eye's current-frame
-				// direction, origin, openness and shapes (its own raw pupil),
-				// so there is no frame of lag and the pair reads as converged
-				// instead of crossing.
-				float3 combinedRaw = NormalizeSafe(ToFloat3(gazeData.gaze.forward), _combinedDir);
-				if (AngleBetween(leftRaw, combinedRaw) >= AngleBetween(rightRaw, combinedRaw))
+				// Mirror the independently moving deviant eye explicitly. The
+				// mirrored eye takes the steady partner's current-frame direction,
+				// origin, openness and shapes (its own raw pupil), so there is no
+				// frame of lag and the pair reads as converged instead of crossing.
+				if (leftIndependentDev)
 				{
 					leftOutDir = _rightDir;
 					leftOutOrigin = _rightOrigin;
@@ -416,7 +428,7 @@ public class VarjoEyeIntegration : ResoniteMod
 						leftSqueeze = 0f;
 					}
 				}
-				else
+				else if (rightIndependentDev)
 				{
 					rightOutDir = _leftDir;
 					rightOutOrigin = _leftOrigin;
@@ -431,6 +443,46 @@ public class VarjoEyeIntegration : ResoniteMod
 						rightOutOpen = _rightOpen;
 						rightWiden = 0f;
 						rightSqueeze = 0f;
+					}
+				}
+				else
+				{
+					// Fallback: counter fired while neither flag is set (config
+					// change mid-stream); keep the farther-from-combined selection.
+					float3 combinedRaw = NormalizeSafe(ToFloat3(gazeData.gaze.forward), _combinedDir);
+					if (AngleBetween(leftRaw, combinedRaw) >= AngleBetween(rightRaw, combinedRaw))
+					{
+						leftOutDir = _rightDir;
+						leftOutOrigin = _rightOrigin;
+						if (!leftClosed)
+						{
+							leftOutOpen = _rightOpen;
+							leftWiden = rightWiden;
+							leftSqueeze = rightSqueeze;
+						}
+						else
+						{
+							leftOutOpen = _leftOpen;
+							leftWiden = 0f;
+							leftSqueeze = 0f;
+						}
+					}
+					else
+					{
+						rightOutDir = _leftDir;
+						rightOutOrigin = _leftOrigin;
+						if (!rightClosed)
+						{
+							rightOutOpen = _leftOpen;
+							rightWiden = leftWiden;
+							rightSqueeze = leftSqueeze;
+						}
+						else
+						{
+							rightOutOpen = _rightOpen;
+							rightWiden = 0f;
+							rightSqueeze = 0f;
+						}
 					}
 				}
 			}
