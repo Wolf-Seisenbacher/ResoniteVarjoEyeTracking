@@ -358,9 +358,8 @@ public class VarjoEyeIntegration : ResoniteMod
 			ComputeShapes(leftOpenness, ref _leftShapeBaseline, deltaTime, leftEyeOpen, closedThreshold, out float leftWiden, out float leftSqueeze);
 			ComputeShapes(rightOpenness, ref _rightShapeBaseline, deltaTime, rightEyeOpen, closedThreshold, out float rightWiden, out float rightSqueeze);
 
-			// A physically closed eyelid emits no shapes even if its openness
-			// reading still sits in the borderline band; calibration holds the
-			// lids closed and emits none either.
+			// A closed eyelid (Invalid eye status) emits no shapes; calibration
+			// holds the lids closed and emits none either.
 			if (leftClosed || calibrating)
 			{
 				leftWiden = 0f;
@@ -398,7 +397,7 @@ public class VarjoEyeIntegration : ResoniteMod
 				{
 					leftOutDir = _rightDir;
 					leftOutOrigin = _rightOrigin;
-					// A physically closed left eye keeps its own closure and
+					// A closed left eye (Invalid status) keeps its own closure and
 					// zero shapes instead of inheriting the open partner's lid
 					// state through the mirror.
 					if (!leftClosed)
