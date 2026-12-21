@@ -243,12 +243,22 @@ public class VarjoEyeIntegration : ResoniteMod
 			if (leftClosed)
 				_leftOpen = MathX.Lerp(_leftOpen, 0f, blinkFactor);
 			else
-				_leftOpen = Smooth(_leftOpen, float.IsNaN(eyeData.leftEyeOpenness) ? _leftOpen : MathX.Clamp01(eyeData.leftEyeOpenness), config.GetValue(openRate), deltaTime);
+			{
+				// Raw openness assigned directly, no smoothing; a NaN reading
+				// holds the previous openness.
+				float leftOpenness = eyeData.leftEyeOpenness;
+				if (!float.IsNaN(leftOpenness))
+					_leftOpen = MathX.Clamp01(leftOpenness);
+			}
 
 			if (rightClosed)
 				_rightOpen = MathX.Lerp(_rightOpen, 0f, blinkFactor);
 			else
-				_rightOpen = Smooth(_rightOpen, float.IsNaN(eyeData.rightEyeOpenness) ? _rightOpen : MathX.Clamp01(eyeData.rightEyeOpenness), config.GetValue(openRate), deltaTime);
+			{
+				float rightOpenness = eyeData.rightEyeOpenness;
+				if (!float.IsNaN(rightOpenness))
+					_rightOpen = MathX.Clamp01(rightOpenness);
+			}
 
 			// Both eyes moving together is a real saccade and gets followed raw.
 			// When both eyes track but disagree beyond the threshold for several
