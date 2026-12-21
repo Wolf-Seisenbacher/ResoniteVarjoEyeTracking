@@ -33,9 +33,6 @@ public class VarjoEyeIntegration : ResoniteMod
 	public readonly static ModConfigurationKey<float> convergenceToleranceDeg = new ModConfigurationKey<float>("gaze_Convergence_Tolerance_Deg", "How far an eye may deviate from the SDK's combined gaze before it counts as deviant. Crossing eyes stay symmetric about the combined gaze and are accepted; only a single eye beyond this tolerance is mirrored.", () => 12.0f);
 
 	[AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<float> pupilJitterThreshold = new ModConfigurationKey<float>("pupil_Jitter_Threshold", "Single-frame pupil jumps larger than this (mm) are tracker noise and get rejected in favor of the previous value.", () => 0.8f);
-
-	[AutoRegisterConfigKey]
 	public readonly static ModConfigurationKey<float> originJitterThreshold = new ModConfigurationKey<float>("origin_Jitter_Threshold", "Single-frame gaze origin jumps larger than this (mm) are tracker noise and get rejected in favor of the previous value.", () => 25.0f);
 
 	[AutoRegisterConfigKey]
@@ -110,9 +107,6 @@ public class VarjoEyeIntegration : ResoniteMod
 		private float3 _outRightOrigin;
 		private float3 _outCombinedOrigin;
 
-		// Previous-frame values used to reject single-frame spikes
-		private float _lastLeftPupilMm = -1f;
-		private float _lastRightPupilMm = -1f;
 		private float3 _lastLeftOrigin;
 		private float3 _lastRightOrigin;
 		private bool _leftOriginInit;
@@ -172,29 +166,8 @@ public class VarjoEyeIntegration : ResoniteMod
 			// mid-calibration.
 			bool calibrating = gazeData.status == GazeStatus.Adjust;
 
-			// Pupil diameter is handled in millimeters and converted to meters at
-			// the end, so the jitter check compares like with like.
 			float leftPupilMm = eyeData.leftPupilDiameterInMM;
 			float rightPupilMm = eyeData.rightPupilDiameterInMM;
-
-			// A NaN pupil holds the previous valid reading; the guard stays
-			// armed so the next good frame compares against a real baseline.
-			if (float.IsNaN(leftPupilMm) && _lastLeftPupilMm >= 0f)
-				leftPupilMm = _lastLeftPupilMm;
-			if (float.IsNaN(rightPupilMm) && _lastRightPupilMm >= 0f)
-				rightPupilMm = _lastRightPupilMm;
-
-			// A pupil can't physically change by more than a fraction of a mm in
-			// one frame; anything larger is a misread and gets rejected.
-			float pupilJitter = MathX.Max(0f, config.GetValue(pupilJitterThreshold));
-			if (_lastLeftPupilMm >= 0f && MathF.Abs(leftPupilMm - _lastLeftPupilMm) > pupilJitter)
-				leftPupilMm = _lastLeftPupilMm;
-			if (_lastRightPupilMm >= 0f && MathF.Abs(rightPupilMm - _lastRightPupilMm) > pupilJitter)
-				rightPupilMm = _lastRightPupilMm;
-			if (!float.IsNaN(leftPupilMm))
-				_lastLeftPupilMm = leftPupilMm;
-			if (!float.IsNaN(rightPupilMm))
-				_lastRightPupilMm = rightPupilMm;
 
 			// Legacy Varjo Companion path scales the SDK's normalized pupil sizes;
 			// the raw path maps each eye's SDK millimeter reading through mm to m.
