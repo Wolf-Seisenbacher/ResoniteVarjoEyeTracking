@@ -278,20 +278,9 @@ public class VarjoEyeIntegration : ResoniteMod
 			// The eye barely moves inside the socket; an origin jump of several
 			// centimeters in one frame is a misread, not a real move. The first
 			// tracked frame seeds the baseline, since there is nothing to
-			// compare against yet. A stable eye gets its raw faithful direction
-			// directly; an unstable eye (untracked, or stability below the
-			// threshold) is exponentially smoothed toward the raw ray so it
-			// never jitters or interpolates during good tracking.
+			// compare against yet. Tracked eyes get the raw normalized direction
+			// with no smoothing; untracked eyes hold their last accepted value.
 			float originJitter = MathX.Max(0f, config.GetValue(originJitterThreshold)) * 0.001f;
-			float stabilityThreshold = MathX.Clamp(config.GetValue(gazeStabilityThreshold), 0f, 1f);
-			float smoothRate = MathX.Max(0f, config.GetValue(gazeUnstableSmoothRate));
-
-			bool leftStable = !calibrating &&
-				gazeData.leftStatus == GazeEyeStatus.Tracked &&
-				gazeData.stability >= stabilityThreshold;
-			bool rightStable = !calibrating &&
-				gazeData.rightStatus == GazeEyeStatus.Tracked &&
-				gazeData.stability >= stabilityThreshold;
 
 			if (leftTracked)
 			{
@@ -316,14 +305,7 @@ public class VarjoEyeIntegration : ResoniteMod
 				if (_leftOriginInit)
 					_lastLeftOrigin = leftOrigin;
 
-				float3 leftRawNormalized = NormalizeSafe(leftRaw, _leftDir);
-				if (leftStable)
-					_leftDir = leftRawNormalized;
-				else
-				{
-					float3 leftBlended = _leftDir + (leftRawNormalized - _leftDir) * SmoothFactor(smoothRate, deltaTime);
-					_leftDir = NormalizeSafe(leftBlended, _leftDir);
-				}
+				_leftDir = NormalizeSafe(leftRaw, _leftDir);
 				_leftOrigin = leftOrigin;
 			}
 
@@ -348,14 +330,7 @@ public class VarjoEyeIntegration : ResoniteMod
 				if (_rightOriginInit)
 					_lastRightOrigin = rightOrigin;
 
-				float3 rightRawNormalized = NormalizeSafe(rightRaw, _rightDir);
-				if (rightStable)
-					_rightDir = rightRawNormalized;
-				else
-				{
-					float3 rightBlended = _rightDir + (rightRawNormalized - _rightDir) * SmoothFactor(smoothRate, deltaTime);
-					_rightDir = NormalizeSafe(rightBlended, _rightDir);
-				}
+				_rightDir = NormalizeSafe(rightRaw, _rightDir);
 				_rightOrigin = rightOrigin;
 			}
 
@@ -494,16 +469,7 @@ public class VarjoEyeIntegration : ResoniteMod
 
 			if (combinedStatus)
 			{
-				float3 combinedRawNormalized = NormalizeSafe(ToFloat3(gazeData.gaze.forward), _combinedDir);
-				// Good tracking snaps to the raw ray; degraded stability gets the
-				// same exponential blend the unstable eyes use.
-				if (gazeData.stability >= stabilityThreshold)
-					_combinedDir = combinedRawNormalized;
-				else
-				{
-					float3 combinedBlended = _combinedDir + (combinedRawNormalized - _combinedDir) * SmoothFactor(smoothRate, deltaTime);
-					_combinedDir = NormalizeSafe(combinedBlended, _combinedDir);
-				}
+				_combinedDir = NormalizeSafe(ToFloat3(gazeData.gaze.forward), _combinedDir);
 				float3 combinedRawOrigin = ToFloat3(gazeData.gaze.origin);
 				if (IsFinite(combinedRawOrigin))
 					_combinedOrigin = combinedRawOrigin;
