@@ -18,22 +18,7 @@ public class VarjoEyeIntegration : ResoniteMod
 	public readonly static ModConfigurationKey<float> blinkDetectionMultiplier = new ModConfigurationKey<float>("blink_Detection_Multiplier", "Scales the blink closure speed.", () => 2.0f);
 
 	[AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<float> closeRate = new ModConfigurationKey<float>("blink_Close_Rate", "Eye closing speed (exponential rate per second). Higher closes blinks faster.", () => 30.0f);
-
-	[AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<float> openRate = new ModConfigurationKey<float>("blink_Open_Rate", "Eye reopening speed (exponential rate per second). Lower reopens more gradually.", () => 12.0f);
-
-	[AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<float> closedOpennessThreshold = new ModConfigurationKey<float>("blink_Closed_Threshold", "SDK openness below this counts as the eye being closed, even if tracking status says otherwise.", () => 0.08f);
-
-	[AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<int> closeFrames = new ModConfigurationKey<int>("blink_Close_Frames", "Consecutive bad frames required before an eye closes. Partial lids stay open through single-frame tracking dropouts.", () => 3);
-
-	[AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<float> winkOpennessMargin = new ModConfigurationKey<float>("blink_Wink_Margin", "Openness band above the closed threshold where an eye reads as borderline. When both eyes sit in this band together the readings are treated as a squint artifact; one eye alone in the band is a wink and closes.", () => 0.15f);
-
-	[AutoRegisterConfigKey]
-	public readonly static ModConfigurationKey<int> reopenFrames = new ModConfigurationKey<int>("blink_Reopen_Frames", "Consecutive frames at or above the wink threshold (fully open) required before a closed eye may reopen. Debounces auto-recalibration glitches.", () => 2);
+	public readonly static ModConfigurationKey<float> closedOpennessThreshold = new ModConfigurationKey<float>("blink_Closed_Threshold", "SDK openness below this counts as closed for shape gating and resting-baseline seeding.", () => 0.08f);
 
 	[AutoRegisterConfigKey]
 	public readonly static ModConfigurationKey<int> divergenceFrames = new ModConfigurationKey<int>("gaze_Divergence_Frames", "Consecutive frames where exactly one eye sits beyond the convergence tolerance before mirroring kicks in.", () => 3);
