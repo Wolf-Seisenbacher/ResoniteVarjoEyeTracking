@@ -12,6 +12,12 @@ public class VarjoEyeIntegration : ResoniteMod
 	public readonly static ModConfigurationKey<float> minPupilSize = new ModConfigurationKey<float>("min_Pupil_Size", "Minimum Pupil Size", () => 0.003f);
 
 	[AutoRegisterConfigKey]
+	public readonly static ModConfigurationKey<bool> useLegacyPupilDilation = new ModConfigurationKey<bool>("use_Legacy_Pupil_Dilation", "Use the legacy Varjo Companion pupil dilation path (SDK pupil size times the legacy scale) instead of raw SDK pupil diameter in millimeters.", () => false);
+
+	[AutoRegisterConfigKey]
+	public readonly static ModConfigurationKey<float> userPupilScale = new ModConfigurationKey<float>("pupil_Dilaiton_Scale", "Legacy Varjo Companion pupil dilation scale.", () => 0.008f);
+
+	[AutoRegisterConfigKey]
 	public readonly static ModConfigurationKey<float> blinkSpeed = new ModConfigurationKey<float>("blink_Speed", "Speed of the smooth blink closure when an eye loses tracking. Higher closes blinks faster.", () => 10.0f);
 
 	[AutoRegisterConfigKey]
@@ -190,8 +196,15 @@ public class VarjoEyeIntegration : ResoniteMod
 			if (!float.IsNaN(rightPupilMm))
 				_lastRightPupilMm = rightPupilMm;
 
-			float leftPupil = leftPupilMm * 0.001f;
-			float rightPupil = rightPupilMm * 0.001f;
+			// Legacy Varjo Companion path scales the SDK's normalized pupil sizes;
+			// the raw path maps each eye's SDK millimeter reading through mm to m.
+			bool legacyPupil = config.GetValue(useLegacyPupilDilation);
+			float leftPupil = legacyPupil
+				? (float)(gazeData.leftPupilSize * config.GetValue(userPupilScale))
+				: leftPupilMm * 0.001f;
+			float rightPupil = legacyPupil
+				? (float)(gazeData.rightPupilSize * config.GetValue(userPupilScale))
+				: rightPupilMm * 0.001f;
 
 			// Only Tracked/Compensated count as usable. Visible means the eye is
 			// seen but not reliably tracked (mid-saccade or blink), so its
