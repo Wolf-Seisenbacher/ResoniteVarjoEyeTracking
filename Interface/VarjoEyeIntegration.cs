@@ -191,13 +191,18 @@ public class VarjoEyeIntegration : ResoniteMod
 				gazeData.rightStatus == GazeEyeStatus.Visible;
 
 			// Closure is derived from the tracking status: an Invalid eye status
-			// or an active calibration counts as closed. The closed path Lerp-smooths
-			// the closure so a blink isn't instant; the blend factor is clamped so
-			// it cannot overshoot past 0.
-			bool leftClosed = gazeData.leftStatus == GazeEyeStatus.Invalid || calibrating;
-			bool rightClosed = gazeData.rightStatus == GazeEyeStatus.Invalid || calibrating;
+			// or an active calibration counts as closed, unless the eye's own
+			// sanitized openness says the lid is physically open and its partner
+			// is tracked (extreme-angle tracking loss must not close). The closed
+			// path Lerp-smooths the closure so a blink isn't instant; the blend
+			// factor is clamped so it cannot overshoot past 0.
+			float leftOwnOpen = float.IsNaN(eyeData.leftEyeOpenness) ? 0f : MathX.Clamp01(eyeData.leftEyeOpenness);
+			float rightOwnOpen = float.IsNaN(eyeData.rightEyeOpenness) ? 0f : MathX.Clamp01(eyeData.rightEyeOpenness);
 
 			float closedThreshold = MathX.Max(0f, config.GetValue(closedOpennessThreshold));
+
+			bool leftClosed = calibrating || (gazeData.leftStatus == GazeEyeStatus.Invalid && !(rightTracked && leftOwnOpen >= closedThreshold));
+			bool rightClosed = calibrating || (gazeData.rightStatus == GazeEyeStatus.Invalid && !(leftTracked && rightOwnOpen >= closedThreshold));
 
 			// Only let an eye adapt its shape baseline while it is genuinely open,
 			// so blinks don't drag the resting baseline down.
@@ -211,18 +216,16 @@ public class VarjoEyeIntegration : ResoniteMod
 			{
 				// Raw openness assigned directly, no smoothing; a NaN reading
 				// holds the previous openness.
-				float leftOpenness = eyeData.leftEyeOpenness;
-				if (!float.IsNaN(leftOpenness))
-					_leftOpen = MathX.Clamp01(leftOpenness);
+				if (!float.IsNaN(eyeData.leftEyeOpenness))
+					_leftOpen = leftOwnOpen;
 			}
 
 			if (rightClosed)
 				_rightOpen = MathX.Lerp(_rightOpen, 0f, blinkFactor);
 			else
 			{
-				float rightOpenness = eyeData.rightEyeOpenness;
-				if (!float.IsNaN(rightOpenness))
-					_rightOpen = MathX.Clamp01(rightOpenness);
+				if (!float.IsNaN(eyeData.rightEyeOpenness))
+					_rightOpen = rightOwnOpen;
 			}
 
 			// Both eyes moving together is a real saccade and gets followed raw.
