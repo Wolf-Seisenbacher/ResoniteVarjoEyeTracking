@@ -324,11 +324,11 @@ public class VarjoEyeIntegration : ResoniteMod
 			}
 
 			// If exactly one eye has usable tracking, the other copies its
-			// direction, origin, pupil, openness and shapes so a dropped eye
-			// never drifts, vibrates or closes on its own. A physically closed
-			// (wink/blink) eye keeps its own closure instead of being overwritten
-			// with the good eye's open data. If both eyes drop, each holds its
-			// last direction.
+			// direction, origin, openness and shapes so a dropped eye never
+			// drifts, vibrates or closes on its own. Each eye keeps its own raw
+			// pupil reading. A closed eye keeps its own closure instead of being
+			// overwritten with the good eye's open data. If both eyes drop, each
+			// holds its last direction.
 			bool leftMirror = leftTracked != rightTracked && rightTracked && !leftClosed;
 			bool rightMirror = leftTracked != rightTracked && leftTracked && !rightClosed;
 
@@ -336,8 +336,8 @@ public class VarjoEyeIntegration : ResoniteMod
 			float3 rightOutDir = rightMirror ? _leftDir : _rightDir;
 			float3 leftOutOrigin = leftMirror ? _rightOrigin : _leftOrigin;
 			float3 rightOutOrigin = rightMirror ? _leftOrigin : _rightOrigin;
-			float leftOutPupil = leftMirror ? rightPupil : leftPupil;
-			float rightOutPupil = rightMirror ? leftPupil : rightPupil;
+			float leftOutPupil = leftPupil;
+			float rightOutPupil = rightPupil;
 			float leftOutOpen = leftMirror ? _rightOpen : _leftOpen;
 			float rightOutOpen = rightMirror ? _leftOpen : _rightOpen;
 
@@ -390,15 +390,14 @@ public class VarjoEyeIntegration : ResoniteMod
 			{
 				// Mirror whichever eye sits further from the SDK's combined
 				// gaze. The mirrored eye takes the steady eye's current-frame
-				// direction, origin, pupil, openness and shapes, so there is no
-				// frame of lag and the pair reads as converged instead of
-				// crossing.
+				// direction, origin, openness and shapes (its own raw pupil),
+				// so there is no frame of lag and the pair reads as converged
+				// instead of crossing.
 				float3 combinedRaw = NormalizeSafe(ToFloat3(gazeData.gaze.forward), _combinedDir);
 				if (AngleBetween(leftRaw, combinedRaw) >= AngleBetween(rightRaw, combinedRaw))
 				{
 					leftOutDir = _rightDir;
 					leftOutOrigin = _rightOrigin;
-					leftOutPupil = rightPupil;
 					// A physically closed left eye keeps its own closure and
 					// zero shapes instead of inheriting the open partner's lid
 					// state through the mirror.
@@ -419,7 +418,6 @@ public class VarjoEyeIntegration : ResoniteMod
 				{
 					rightOutDir = _leftDir;
 					rightOutOrigin = _leftOrigin;
-					rightOutPupil = leftPupil;
 					if (!rightClosed)
 					{
 						rightOutOpen = _leftOpen;
